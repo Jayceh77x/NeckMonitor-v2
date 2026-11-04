@@ -46,3 +46,5 @@ desktop.ini
 _tmp/
 *.log
 !docs/**/*.log
+
+/AGENTS.md
