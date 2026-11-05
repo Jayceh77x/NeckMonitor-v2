@@ -15,6 +15,7 @@ venv/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+*.db
 
 # ===== Node（前端）=====
 node_modules/
@@ -36,6 +37,7 @@ dependencies.lock
 .vscode/*
 !.vscode/settings.json.example
 !.vscode/extensions.json
+.arts/
 .idea/
 *.swp
 Thumbs.db
@@ -44,8 +46,12 @@ desktop.ini
 
 # ===== 临时与归档 ======
 _tmp/
+# 开发留证（录屏/截图，单个 mkv 就 200MB，不入库）
+开发留证/
 *.log
 !docs/**/*.log
 
 /AGENTS.local.md
+/HANDOFF.md
 /CLAUDE.local.md
+云端/码道提示词-01-FastAPI骨架.md
