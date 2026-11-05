@@ -11,9 +11,19 @@ const props = defineProps({
   device: { type: Object, required: true }
 })
 
+/**
+ * 契约 1.4：battery 取值 0–100，**255 = 未测量**（XIAO ESP32-C3 无法软件读电量，
+ * 需外接 200 kΩ 分压到 A0）。原实现把 255 钳到 100 会显示「100%」，
+ * 等于把「测不到」说成「满电」，是会被评委追问的错误。
+ */
+const UNMEASURED_BATTERY = 255
+
+const isUnmeasured = computed(() => props.device.battery === UNMEASURED_BATTERY)
+
 const battery = computed(() => {
   const b = props.device.battery
-  return typeof b === 'number' ? Math.min(100, Math.max(0, b)) : null
+  if (typeof b !== 'number' || b === UNMEASURED_BATTERY) return null
+  return Math.min(100, Math.max(0, b))
 })
 
 // 电量分档：<20 危险，<50 偏低，其余正常
@@ -24,7 +34,10 @@ const batteryLevel = computed(() => {
   return 'ok'
 })
 
-const batteryText = computed(() => (battery.value == null ? '—' : `${battery.value}%`))
+const batteryText = computed(() => {
+  if (isUnmeasured.value) return '未测量'
+  return battery.value == null ? '—' : `${battery.value}%`
+})
 
 // 原实现只截取时分（slice(11,19)），跨天时会让人误以为设备刚上报过
 const lastSeenText = computed(() => {
@@ -65,7 +78,14 @@ const relativeHint = computed(() => {
       <div class="metric">
         <span class="metric-label">电量</span>
         <span class="metric-value" :class="batteryLevel">{{ batteryText }}</span>
-        <div class="battery-bar" role="progressbar" :aria-valuenow="battery ?? 0" aria-valuemin="0" aria-valuemax="100">
+        <div
+          v-if="!isUnmeasured"
+          class="battery-bar"
+          role="progressbar"
+          :aria-valuenow="battery ?? 0"
+          aria-valuemin="0"
+          aria-valuemax="100"
+        >
           <div
             class="battery-fill"
             :class="batteryLevel"
@@ -161,6 +181,12 @@ const relativeHint = computed(() => {
 .metric-value.fw {
   font-size: 13px;
   font-weight: 500;
+}
+/* 「未测量」是状态词不是数字，别用 16px 粗体，免得看着像个读数 */
+.metric-value.unknown {
+  font-size: 13px;
+  font-weight: 500;
+  color: #94a3b8;
 }
 .metric-value.time {
   font-size: 13px;

@@ -38,8 +38,9 @@ async function submit(helpful) {
   status.value = 'submitting'
   errorMsg.value = ''
 
+  // 请求体严格按契约 3.5：只有 helpful（必填）和 note（可选）。
+  // advice_id 走 URL 路径参数，不能重复塞进 body——契约 6.3 明确「不改接口字段」。
   const payload = {
-    advice_id: props.advice.advice_id,
     helpful,
     note: note.value.trim()
   }
@@ -132,7 +133,7 @@ function retry() {
       v-model="note"
       class="note-input"
       type="text"
-      maxlength="100"
+      maxlength="255"
       placeholder="补充说明（可选）"
       aria-label="补充说明"
     />

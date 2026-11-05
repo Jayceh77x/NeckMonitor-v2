@@ -32,7 +32,17 @@ function renderChart() {
   if (!chart) chart = initChart(el)
   if (!chart) return
 
-  const rows = props.hourly || []
+  // 契约 3.2 的 hourly 示例是**稀疏数组**（只列了有低头记录的钟点），
+  // 但本图定义就是「24 小时柱状图」。这里在展示层补齐 0–23 共 24 个桶，
+  // 缺的钟点补 0——补的是「该小时没有低头记录」这一事实，不涉及新增字段。
+  // 同一小时若返回多行则累加（后端按会话拆分时不会漏算）。
+  const byHour = new Map()
+  for (const d of props.hourly || []) {
+    if (typeof d?.hour === 'number' && d.hour >= 0 && d.hour <= 23) {
+      byHour.set(d.hour, (byHour.get(d.hour) || 0) + (d.bad_s || 0))
+    }
+  }
+  const rows = Array.from({ length: 24 }, (_, h) => ({ hour: h, bad_s: byHour.get(h) || 0 }))
   const hours = rows.map((d) => `${d.hour}时`)
   const minutes = rows.map((d) => toMinutes(d.bad_s))
 
