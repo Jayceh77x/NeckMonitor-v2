@@ -1,6 +1,8 @@
-# 华为 ICT 创新赛 · 接口契约（冻结版 v1.1）
+# 华为 ICT 创新赛 · 接口契约（冻结版 v1.2）
 
 > 定稿：2026-11-02 ｜ **冻结日：2026-11-09（周一，W1 末）**
+>
+> **v1.2 变更（2026-11-05，A 核对华为云官方文档后修订）**：①`event` 取值由 `property_report` 改回官方定义的 **`report`**（依据《设备属性上报通知》api-iothub/iot_06_v5_01202.html 表 1）；②`bad_duration_s` 明确为**增量**而非累计值（依据 §2.2 第 4 步 `INCRBY`）；③`advice` 表补 `feedback_helpful`/`feedback_note`/`feedback_at` 三列，给 `/advice/{id}/feedback` 一个落点；④`hourly` 明确按 **UTC+8** 切小时；⑤§2.2 补注：官方推送可能携带 `event_time_ms`/`request_id`/`header.tags`/`header.gateway_id`，后端必须忽略未知字段。
 >
 > v1.1 变更（2026-11-02 同日自检）：①Password 由 base64 改 **hex**、且明确 hmac 的 key=时间戳/msg=secret；②`eventTime` 改回 **`event_time`**（华为云两份官方文档打架，以 API 参考为准）；③`battery` 增 255=未测量；④补 64 KB / 1 MB·s⁻¹ / 需标准版三条平台限制；⑤删除无出处的「41.6 µA→461 µA」。详见第 9 节。
 >
@@ -96,7 +98,7 @@ $oc/devices/{device_id}/sys/properties/report
 | `ts` | int32 | ✅ | Unix 秒 | 设备侧事件时间 |
 | `session_id` | string(12) | ✅ | hex | 佩戴会话 ID，从戴上到摘下为一次会话 |
 | `posture_class` | int8 | ✅ | 0/1/2/3 | 0 正常；1 轻度低头；2 重度低头；3 非佩戴（摘下） |
-| `bad_duration_s` | int16 | ✅ | 0–65535 | 本会话累计不良时长（秒） |
+| `bad_duration_s` | int16 | ✅ | 0–65535 | **本次上报的新增不良秒数（增量，非累计值）**。云端用 `INCRBY sess:cur:{device_id}` 叠加成会话总量；设备若改报累计值，云端会重复累加 |
 | `pitch` | int16 | ✅ | −18000–18000 | 俯仰角 ×100（度） |
 | `roll` | int16 | ✅ | −18000–18000 | 横滚角 ×100（度） |
 | `motion_var` | int16 | ✅ | 0–32767 | 5 s 窗口内加速度方差 |
@@ -141,7 +143,7 @@ $oc/devices/{device_id}/sys/properties/report
 ```json
 {
   "resource": "device.property",
-  "event": "property_report",
+  "event": "report",
   "event_time": "20261102T143000Z",
   "notify_data": {
     "header": {
@@ -162,6 +164,10 @@ $oc/devices/{device_id}/sys/properties/report
   }
 }
 ```
+
+> ⚠️ **`event` 取值是 `report`，不是 `property_report`**（官方《设备属性上报通知》表 1）。后端解析时**不要把 `event` 当硬性校验条件**，否则真实推送会被全部拒绝。
+>
+> ⚠️ 官方报文还可能携带本节未列出的字段：顶层 `event_time_ms`、`request_id`，以及 `notify_data.header.tags`、`header.gateway_id`、`app_id`。**后端解析必须忽略未知字段**，不得使用 `extra="forbid"` 一类严格模型。
 
 **后端处理顺序（固定，不得调换）**
 
@@ -221,6 +227,8 @@ Base：`http://<EIP>:8080/api/v1`
 
 `risk_level`：0 良好 / 1 关注 / 2 预警 / 3 高风险。
 
+> **时区**：`date` 与 `hourly[].hour` 一律按**东八区（UTC+8）**自然日/自然小时切分。设备上报的 `ts` 是 Unix 秒（UTC），后端统计时必须先转 UTC+8 再分桶，**不得直接用 UTC 切日**，否则晚上 8 点后的数据会落到第二天。
+
 ### 3.3 `GET /report/trend`
 
 响应 `data`：
@@ -267,6 +275,9 @@ Base：`http://<EIP>:8080/api/v1`
 ```json
 { "helpful": true, "note": "提醒太频繁" }
 ```
+
+落库位置：`advice` 表 `feedback_helpful`（1=有帮助 / 0=没帮助）、`feedback_note`、`feedback_at`。
+`note` 可选，最长 255 字符；`helpful` 必填。
 
 ### 3.6 `GET /device/{device_id}/status`
 
@@ -341,7 +352,10 @@ CREATE TABLE advice (
   baseline_json     JSON,
   eval_window_days  TINYINT DEFAULT 7,
   effect_pct        DECIMAL(5,2),
-  evaluated_at      DATETIME
+  evaluated_at      DATETIME,
+  feedback_helpful  TINYINT,
+  feedback_note     VARCHAR(255),
+  feedback_at       DATETIME
 );
 ```
 
@@ -466,6 +480,7 @@ W3: C 接真 API
 | 日期 | 版本 | 变更 | 提出人 | 影响方 |
 |---|---|---|---|---|
 | 2026-11-02 | v1.0 | 初版冻结稿 | A | A/B/C |
+| 2026-11-05 | v1.2 | ①`event` 改回 `report`；②`bad_duration_s` 明确为增量；③`advice` 补 feedback 三列；④`hourly` 明确 UTC+8；⑤补注忽略未知字段 | A（核对官方文档） | A/B/C |
 
 ---
 
