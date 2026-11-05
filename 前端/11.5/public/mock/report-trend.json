@@ -1,0 +1,25 @@
+{
+  "code": 0,
+  "msg": "ok",
+  "data": {
+    "days": 14,
+    "series": [
+      { "date": "2026-10-23", "bad_total_s": 5400, "risk_level": 3 },
+      { "date": "2026-10-24", "bad_total_s": 5100, "risk_level": 2 },
+      { "date": "2026-10-25", "bad_total_s": 4850, "risk_level": 2 },
+      { "date": "2026-10-26", "bad_total_s": 5020, "risk_level": 2 },
+      { "date": "2026-10-27", "bad_total_s": 4680, "risk_level": 2 },
+      { "date": "2026-10-28", "bad_total_s": 5210, "risk_level": 3 },
+      { "date": "2026-10-29", "bad_total_s": 4930, "risk_level": 2 },
+      { "date": "2026-10-30", "bad_total_s": 4610, "risk_level": 2 },
+      { "date": "2026-10-31", "bad_total_s": 4820, "risk_level": 2 },
+      { "date": "2026-11-01", "bad_total_s": 4480, "risk_level": 2 },
+      { "date": "2026-11-02", "bad_total_s": 4700, "risk_level": 2 },
+      { "date": "2026-11-03", "bad_total_s": 4320, "risk_level": 2 },
+      { "date": "2026-11-04", "bad_total_s": 4590, "risk_level": 2 },
+      { "date": "2026-11-05", "bad_total_s": 4320, "risk_level": 2 }
+    ],
+    "baseline": { "bad_total_s_mean": 4788, "bad_total_s_std": 311 },
+    "trend": "improving"
+  }
+}

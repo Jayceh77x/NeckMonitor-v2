@@ -1,0 +1,282 @@
+/* =========================================================
+   全局样式
+   主题：深色（与 IDE 深色主题一致）
+   断点：>768px 桌面侧栏 / ≤768px 手机底部标签栏
+   ========================================================= */
+
+:root {
+  --bg: #0b1120;
+  --surface: #0f172a;
+  --surface-2: #1e293b;
+  --border: #1e293b;
+  --text: #e2e8f0;
+  --text-muted: #94a3b8;
+  --accent: #38bdf8;
+  --accent-strong: #2563eb;
+  --topbar-h: 52px;
+  --tabbar-h: 58px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  /* 防止 iOS 横屏时自动放大字号 */
+  -webkit-text-size-adjust: 100%;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  /* 移动端点击不要出现灰色高亮块 */
+  -webkit-tap-highlight-color: transparent;
+}
+
+#app {
+  min-height: 100vh;
+}
+
+button {
+  font-family: inherit;
+}
+
+/* ---------- 顶部栏 ---------- */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: var(--topbar-h);
+  padding: 0 16px;
+  background: rgba(11, 17, 32, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.brand-mark {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: linear-gradient(135deg, #38bdf8, #2563eb);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.logo {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 0;
+  color: #f1f5f9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.badge {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--accent);
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 6px;
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+
+/* ---------- 布局 ---------- */
+.layout {
+  display: flex;
+  min-height: calc(100vh - var(--topbar-h));
+}
+
+/* ---------- 桌面侧边栏 ---------- */
+.sidebar {
+  width: 190px;
+  flex-shrink: 0;
+  padding: 14px 10px;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+  position: sticky;
+  top: var(--topbar-h);
+  align-self: flex-start;
+  height: calc(100vh - var(--topbar-h));
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 13px;
+  margin-bottom: 6px;
+  background: none;
+  border: none;
+  border-radius: 9px;
+  color: var(--text-muted);
+  font-size: 14px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s, color 0.15s;
+}
+
+.nav-item:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.nav-item.active {
+  background: var(--accent-strong);
+  color: #fff;
+}
+
+.nav-emoji {
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* ---------- 主内容 ---------- */
+.content {
+  flex: 1;
+  min-width: 0;
+  padding: 16px;
+  max-width: 860px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+/* ---------- 移动端底部标签栏（默认隐藏） ---------- */
+.tabbar {
+  display: none;
+}
+
+/* =========================================================
+   手机适配
+   ========================================================= */
+@media (max-width: 768px) {
+  .sidebar {
+    display: none;
+  }
+
+  .badge {
+    display: none;
+  }
+
+  .layout {
+    min-height: auto;
+  }
+
+  .content {
+    padding: 12px;
+    /* 给底部标签栏留出空间，避免最后一张卡片被挡住 */
+    padding-bottom: calc(var(--tabbar-h) + 16px + env(safe-area-inset-bottom));
+  }
+
+  .tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 100;
+    display: flex;
+    background: rgba(15, 23, 42, 0.96);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-top: 1px solid var(--border);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .tab-item {
+    flex: 1;
+    min-height: var(--tabbar-h);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    background: none;
+    border: none;
+    color: #64748b;
+    font-size: 11px;
+    cursor: pointer;
+    transition: color 0.15s;
+    position: relative;
+  }
+
+  .tab-item.active {
+    color: var(--accent);
+  }
+
+  /* 选中态用顶部细线指示，比整块高亮更克制 */
+  .tab-item.active::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 28px;
+    height: 2px;
+    border-radius: 0 0 2px 2px;
+    background: var(--accent);
+  }
+
+  .tab-icon {
+    font-size: 17px;
+    line-height: 1;
+  }
+
+  .tab-label {
+    font-weight: 500;
+  }
+}
+
+/* 极窄屏（如 iPhone SE 320px）进一步压缩留白
+   ⚠️ 不能用 padding 简写：会连带覆盖掉上面为底部标签栏预留的 padding-bottom，
+      导致最后一张卡片被固定标签栏盖住（实测只剩 10px 间隙，标签栏高 58px）。 */
+@media (max-width: 360px) {
+  .content {
+    padding: 10px;
+    padding-bottom: calc(var(--tabbar-h) + 16px + env(safe-area-inset-bottom));
+  }
+  .logo {
+    font-size: 14px;
+  }
+}
+
+/* 横屏手机：顶栏压扁，内容多留高度 */
+@media (max-height: 480px) and (orientation: landscape) {
+  :root {
+    --topbar-h: 44px;
+  }
+}
+
+/* 尊重系统「减少动态效果」偏好 */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

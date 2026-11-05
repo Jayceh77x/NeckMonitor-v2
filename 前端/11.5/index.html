@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      viewport 说明：
+      - 去掉 maximum-scale / user-scalable=no —— 原写法禁止用户双指缩放，
+        违反移动端无障碍基线，评委在手机上想放大看数字会做不到。
+      - viewport-fit=cover 是 env(safe-area-inset-*) 生效的前提（刘海屏底部标签栏）。
+    -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b1120" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="description" content="颈护 · 挂脖姿态监测的云端姿态健康看板，个人视图与群体视图" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>颈护 · 姿态健康看板</title>
+    <!--
+      首屏背景色内联：深色主题下，等 JS/CSS 加载的这段时间如果页面是白的，
+      会闪一下白屏。内联一段最小样式把底色先铺上。
+    -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #0b1120;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
