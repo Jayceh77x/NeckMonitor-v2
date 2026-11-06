@@ -1,3 +1,5 @@
+from datetime import timedelta, timezone
+
 from fastapi import APIRouter, Depends, Path
 from sqlalchemy import select
 
@@ -7,6 +9,8 @@ from app.models import Device, PostureEvent
 from app.schemas import DeviceStatusData, Resp, SessionInfo
 
 router = APIRouter(prefix="/api/v1/device", tags=["设备"])
+
+CST = timezone(timedelta(hours=8))
 
 
 @router.get(
@@ -37,10 +41,16 @@ def device_status(device_id: str = Path(..., description="设备 ID"), resp: Api
             started_at=sess_raw.get("started_at"),
         )
 
+    last_seen_at = device.last_seen_at if device else None
+    last_seen = None
+    if last_seen_at is not None:
+        last_seen = last_seen_at.replace(tzinfo=timezone.utc).astimezone(CST).isoformat(timespec="seconds")
+
     data = DeviceStatusData(
         device_id=device_id,
         online=online,
-        last_seen_at=device.last_seen_at if device else None,
+        last_seen_at=last_seen_at,
+        last_seen=last_seen,
         fw_ver=device.fw_ver if device else None,
         battery=latest.battery if latest else None,
         latest_posture_class=latest.posture_class if latest else None,

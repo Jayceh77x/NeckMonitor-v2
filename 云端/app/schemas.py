@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Generic, List, Optional, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 T = TypeVar("T")
 
@@ -84,8 +84,18 @@ class EventCreate(BaseModel):
 
 
 class AdviceFeedback(BaseModel):
-    feedback_helpful: int = Field(ge=0, le=1)
-    feedback_note: Optional[str] = Field(default=None, max_length=255)
+    model_config = ConfigDict(populate_by_name=True)
+
+    feedback_helpful: int = Field(
+        ge=0,
+        le=1,
+        validation_alias=AliasChoices("feedback_helpful", "helpful"),
+    )
+    feedback_note: Optional[str] = Field(
+        default=None,
+        max_length=255,
+        validation_alias=AliasChoices("feedback_note", "note"),
+    )
 
 
 class EventIngestData(BaseModel):
@@ -111,6 +121,10 @@ class DailyReportData(BaseModel):
     avg_roll: float = 0.0
     hourly: List[HourBucket] = Field(default_factory=lambda: [HourBucket(hour=h) for h in range(24)])
     event_count: int = 0
+    bad_total_s: int = 0
+    session_cnt: int = 0
+    worst_hour: Optional[int] = None
+    risk_level: int = 0
 
 
 class TrendPoint(BaseModel):
@@ -120,10 +134,29 @@ class TrendPoint(BaseModel):
     bad_ratio: float = 0.0
 
 
+class TrendSeriesPoint(BaseModel):
+    date: str
+    bad_total_s: int = 0
+    risk_level: int = 0
+
+
+class TrendBaseline(BaseModel):
+    bad_total_s_mean: float = 0.0
+    bad_total_s_std: float = 0.0
+
+
 class TrendData(BaseModel):
     device_id: str
     days: int
     points: List[TrendPoint] = Field(default_factory=list)
+    series: List[TrendSeriesPoint] = Field(default_factory=list)
+    baseline: TrendBaseline = Field(default_factory=TrendBaseline)
+    trend: str = "stable"
+
+
+class AdviceEvidence(BaseModel):
+    worst_hour: Optional[int] = None
+    baseline_deviation_pct: float = 0.0
 
 
 class AdviceData(BaseModel):
@@ -133,11 +166,17 @@ class AdviceData(BaseModel):
     device_id: str
     advice_text: str
     level: int
-    effect_pct: int
+    effect_pct: Optional[int] = None
     created_at: Optional[datetime] = None
     feedback_helpful: Optional[int] = None
     feedback_note: Optional[str] = None
     feedback_at: Optional[datetime] = None
+    advice_id: int = 0
+    issued_at: Optional[str] = None
+    advice_type: str = "posture_reminder"
+    content: str = ""
+    evidence: AdviceEvidence = Field(default_factory=AdviceEvidence)
+    eval_window_days: int = 7
 
 
 class SessionInfo(BaseModel):
@@ -150,6 +189,7 @@ class DeviceStatusData(BaseModel):
     device_id: str
     online: bool = False
     last_seen_at: Optional[datetime] = None
+    last_seen: Optional[str] = None
     fw_ver: Optional[str] = None
     battery: Optional[int] = None
     latest_posture_class: Optional[int] = None

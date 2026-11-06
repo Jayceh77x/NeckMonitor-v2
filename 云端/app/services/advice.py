@@ -1,5 +1,5 @@
 import logging
-from datetime import timedelta
+from datetime import timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -8,6 +8,8 @@ from app.models import Advice
 from app.services import stats
 
 logger = logging.getLogger(__name__)
+
+CST = timezone(timedelta(hours=8))
 
 
 def get_or_create_advice(db: Session, device_id: str) -> Advice:
@@ -28,6 +30,42 @@ def get_or_create_advice(db: Session, device_id: str) -> Advice:
     db.commit()
     db.refresh(advice)
     return advice
+
+
+def build_advice_data(db: Session, advice: Advice) -> dict:
+    today = stats.today_cst()
+    report = stats.get_daily_report(db, advice.device_id, today)
+    baseline = stats.get_trend(db, advice.device_id, 7)["baseline"]
+    baseline_mean = baseline["bad_total_s_mean"]
+    if baseline_mean > 0:
+        deviation_pct = round((report["bad_total_s"] - baseline_mean) / baseline_mean * 100, 1)
+    else:
+        deviation_pct = 0.0
+
+    issued_at = None
+    if advice.created_at is not None:
+        issued_at = advice.created_at.replace(tzinfo=timezone.utc).astimezone(CST).isoformat(timespec="seconds")
+
+    return {
+        "id": advice.id,
+        "device_id": advice.device_id,
+        "advice_text": advice.advice_text,
+        "level": advice.level,
+        "effect_pct": None,
+        "created_at": advice.created_at,
+        "feedback_helpful": advice.feedback_helpful,
+        "feedback_note": advice.feedback_note,
+        "feedback_at": advice.feedback_at,
+        "advice_id": advice.id,
+        "issued_at": issued_at,
+        "advice_type": "posture_reminder",
+        "content": advice.advice_text,
+        "evidence": {
+            "worst_hour": report["worst_hour"],
+            "baseline_deviation_pct": deviation_pct,
+        },
+        "eval_window_days": 7,
+    }
 
 
 def _rule(report: dict):
