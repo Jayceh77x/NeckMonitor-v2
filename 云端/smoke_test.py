@@ -4,6 +4,10 @@ import tempfile
 
 sys.stdout.reconfigure(encoding="utf-8")
 
+from test_env import install_loopback_fallback
+
+install_loopback_fallback()
+
 _smoke_db = os.path.join(tempfile.gettempdir(), "neck_smoke.db")
 if os.path.exists(_smoke_db):
     os.remove(_smoke_db)

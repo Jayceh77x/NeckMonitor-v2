@@ -1,6 +1,8 @@
-# 华为 ICT 创新赛 · 接口契约（冻结版 v1.2）
+# 华为 ICT 创新赛 · 接口契约（冻结版 v1.3）
 
 > 定稿：2026-11-02 ｜ **冻结日：2026-11-09（周一，W1 末）**
+>
+> **v1.3 变更（2026-11-06，A）**：`/report/daily`、`/report/trend`、`/advice` 的查询参数由 `user_id` 改为 `device_id`（本项目无登录体系，`device_id` 是唯一可用键）；**响应字段不变**，以后端按本契约补齐为准。
 >
 > **v1.2 变更（2026-11-05，A 核对华为云官方文档后修订）**：①`event` 取值由 `property_report` 改回官方定义的 **`report`**（依据《设备属性上报通知》api-iothub/iot_06_v5_01202.html 表 1）；②`bad_duration_s` 明确为**增量**而非累计值（依据 §2.2 第 4 步 `INCRBY`）；③`advice` 表补 `feedback_helpful`/`feedback_note`/`feedback_at` 三列，给 `/advice/{id}/feedback` 一个落点；④`hourly` 明确按 **UTC+8** 切小时；⑤§2.2 补注：官方推送可能携带 `event_time_ms`/`request_id`/`header.tags`/`header.gateway_id`，后端必须忽略未知字段。
 >
@@ -200,9 +202,9 @@ Base：`http://<EIP>:8080/api/v1`
 | 方法 | 路径 | 用途 |
 |---|---|---|
 | POST | `/events` | 备用 HTTP 通道 + 本地联调 mock |
-| GET | `/report/daily?user_id={id}&date={YYYY-MM-DD}` | 单日报表 |
-| GET | `/report/trend?user_id={id}&days=14` | 趋势 |
-| GET | `/advice?user_id={id}` | 当前建议 |
+| GET | `/report/daily?device_id={id}&date={YYYY-MM-DD}` | 单日报表 |
+| GET | `/report/trend?device_id={id}&days=14` | 趋势 |
+| GET | `/advice?device_id={id}` | 当前建议 |
 | POST | `/advice/{id}/feedback` | 干预反馈 |
 | GET | `/device/{device_id}/status` | 在线状态 / 电量 |
 | GET | `/group/overview` | 群体视图（stretch） |
@@ -481,6 +483,7 @@ W3: C 接真 API
 |---|---|---|---|---|
 | 2026-11-02 | v1.0 | 初版冻结稿 | A | A/B/C |
 | 2026-11-05 | v1.2 | ①`event` 改回 `report`；②`bad_duration_s` 明确为增量；③`advice` 补 feedback 三列；④`hourly` 明确 UTC+8；⑤补注忽略未知字段 | A（核对官方文档） | A/B/C |
+| 2026-11-06 | v1.3 | 查询参数 user_id→device_id（无登录体系）；明确响应字段以后端补齐为准 | A | A/B/C |
 
 ---
 

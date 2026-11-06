@@ -1,4 +1,5 @@
 import logging
+import math
 from datetime import date, datetime, time, timedelta, timezone
 
 from sqlalchemy import select
@@ -23,20 +24,41 @@ def today_cst() -> date:
     return datetime.now(CST).date()
 
 
+def risk_level_of(bad_ratio: float) -> int:
+    if bad_ratio >= 0.5:
+        return 3
+    if bad_ratio >= 0.3:
+        return 2
+    if bad_ratio >= 0.15:
+        return 1
+    return 0
+
+
 def _empty_hourly():
     return [{"hour": h, "total_s": 0, "bad_s": 0, "bad_ratio": 0.0, "count": 0} for h in range(24)]
+
+
+def _worst_hour(hourly: list):
+    worst = max(hourly, key=lambda b: b["bad_s"])
+    return worst["hour"] if worst["bad_s"] > 0 else None
 
 
 def get_daily_report(db: Session, device_id: str, d: date) -> dict:
     r = get_redis()
     cache_key = f"cache:report:daily:{device_id}:{d.isoformat()}"
     cached = r.get_json(cache_key)
-    if cached is not None:
+    if isinstance(cached, dict) and "bad_total_s" in cached:
         return cached
 
     start_ts, end_ts = day_bounds(d)
     events = db.execute(
-        select(PostureEvent.posture_class, PostureEvent.pitch, PostureEvent.roll, PostureEvent.ts)
+        select(
+            PostureEvent.session_id,
+            PostureEvent.posture_class,
+            PostureEvent.pitch,
+            PostureEvent.roll,
+            PostureEvent.ts,
+        )
         .where(
             PostureEvent.device_id == device_id,
             PostureEvent.ts >= start_ts,
@@ -49,7 +71,9 @@ def get_daily_report(db: Session, device_id: str, d: date) -> dict:
     bad_cnt = 0
     pitch_sum = 0
     roll_sum = 0
-    for cls, pitch, roll, ts in events:
+    sessions = set()
+    for session_id, cls, pitch, roll, ts in events:
+        sessions.add(session_id)
         hour = datetime.fromtimestamp(ts, CST).hour
         bucket = hourly[hour]
         bucket["count"] += 1
@@ -66,16 +90,21 @@ def get_daily_report(db: Session, device_id: str, d: date) -> dict:
 
     total_s = total_cnt * settings.sample_interval_s
     bad_s = bad_cnt * settings.sample_interval_s
+    bad_ratio = round(bad_s / total_s, 4) if total_s else 0.0
     report = {
         "device_id": device_id,
         "date": d.isoformat(),
         "total_s": total_s,
         "bad_s": bad_s,
-        "bad_ratio": round(bad_s / total_s, 4) if total_s else 0.0,
+        "bad_ratio": bad_ratio,
         "avg_pitch": round(pitch_sum / total_cnt, 1) if total_cnt else 0.0,
         "avg_roll": round(roll_sum / total_cnt, 1) if total_cnt else 0.0,
         "hourly": hourly,
         "event_count": total_cnt,
+        "bad_total_s": bad_s,
+        "session_cnt": len(sessions),
+        "worst_hour": _worst_hour(hourly),
+        "risk_level": risk_level_of(bad_ratio),
     }
 
     _upsert_daily_stat(db, device_id, d, report)
@@ -102,8 +131,10 @@ def _upsert_daily_stat(db: Session, device_id: str, d: date, report: dict) -> No
         logger.exception("daily_stat 回填失败（不影响接口返回）")
 
 
-def get_trend(db: Session, device_id: str, days: int) -> list:
+def get_trend(db: Session, device_id: str, days: int) -> dict:
     points = []
+    series = []
+    values = []
     today = today_cst()
     for i in range(days - 1, -1, -1):
         d = today - timedelta(days=i)
@@ -114,4 +145,37 @@ def get_trend(db: Session, device_id: str, days: int) -> list:
             "bad_s": report["bad_s"],
             "bad_ratio": report["bad_ratio"],
         })
-    return points
+        series.append({
+            "date": report["date"],
+            "bad_total_s": report["bad_total_s"],
+            "risk_level": report["risk_level"],
+        })
+        values.append(report["bad_total_s"])
+
+    mean = sum(values) / len(values) if values else 0.0
+    std = math.sqrt(sum((v - mean) ** 2 for v in values) / len(values)) if values else 0.0
+    return {
+        "points": points,
+        "series": series,
+        "baseline": {
+            "bad_total_s_mean": round(mean, 1),
+            "bad_total_s_std": round(std, 1),
+        },
+        "trend": _trend_label(values),
+    }
+
+
+def _trend_label(values: list) -> str:
+    if not values:
+        return "stable"
+    window_mean = sum(values) / len(values)
+    if window_mean <= 0:
+        return "stable"
+    recent = values[-3:]
+    recent_mean = sum(recent) / len(recent)
+    delta = (recent_mean - window_mean) / window_mean
+    if delta < -0.1:
+        return "improving"
+    if delta > 0.1:
+        return "worsening"
+    return "stable"

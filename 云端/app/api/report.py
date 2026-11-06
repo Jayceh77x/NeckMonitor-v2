@@ -40,7 +40,7 @@ def trend(
     resp: ApiResponse = Depends(),
 ):
     try:
-        points = stats.get_trend(resp.db, device_id, days)
-        return ok(TrendData(device_id=device_id, days=days, points=points).model_dump())
+        data = stats.get_trend(resp.db, device_id, days)
+        return ok(TrendData(device_id=device_id, days=days, **data).model_dump())
     except Exception:
         return fail(5002, "趋势生成失败，请稍后重试")
