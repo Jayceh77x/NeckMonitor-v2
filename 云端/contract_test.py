@@ -27,6 +27,7 @@ os.environ["REDIS_URL"] = "redis://127.0.0.1:1/0"
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.services.stats import risk_level_of
 
 CONTRACT_PATH = Path(__file__).resolve().parents[1] / "文档" / "华为ICT创新赛_接口契约.md"
 CST = timezone(timedelta(hours=8))
@@ -295,6 +296,16 @@ with TestClient(app) as client:
     record("§3.6 GET /device/{id}/status 返回 HTTP 200", r.status_code == 200, r.text[:80])
     status = r.json().get("data") if r.status_code == 200 else None
     check_object("§3.6", samples["3.6"], status)
+
+    for ratio, expected in ((0.1499, 0), (0.15, 1), (0.2999, 1), (0.3, 2), (0.4999, 2), (0.5, 3)):
+        actual = risk_level_of(ratio)
+        record(f"边界 risk_level_of({ratio}) == {expected}", actual == expected, f"实际 {actual}")
+
+    r = client.get(f"/api/v1/report/daily?device_id=BOUNDARY-EMPTY&date={today_str}")
+    empty = r.json().get("data") if r.status_code == 200 else None
+    record("边界 空日报 worst_hour 为 null（不误报 0 点）", isinstance(empty, dict) and empty.get("worst_hour") is None, f"实际 {empty.get('worst_hour') if isinstance(empty, dict) else 'N/A'}")
+    record("边界 空日报 risk_level == 0", isinstance(empty, dict) and empty.get("risk_level") == 0, f"实际 {empty.get('risk_level') if isinstance(empty, dict) else 'N/A'}")
+    record("边界 空日报 session_cnt == 0", isinstance(empty, dict) and empty.get("session_cnt") == 0, f"实际 {empty.get('session_cnt') if isinstance(empty, dict) else 'N/A'}")
 
 print()
 print(f"共 {len(PASSED) + len(FAILED)} 项：通过 {len(PASSED)}，失败 {len(FAILED)}")
