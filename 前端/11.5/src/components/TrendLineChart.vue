@@ -5,7 +5,7 @@ import { toMinutes, formatDuration, formatMinutesLabel } from '../utils/format'
 
 /**
  * 14 天趋势折线 —— 每天低头总时长 + 一条基线参考线
- * 数据来源：GET /report/trend?user_id={id}&days=14
+ * 数据来源：GET /report/trend?device_id={id}&days=14
  *   data.series = [{ date, bad_total_s, risk_level }]
  *   data.baseline = { bad_total_s_mean, bad_total_s_std }
  *

@@ -18,8 +18,8 @@ const USE_MOCK = !API_BASE
 const MOCK_BASE = '/mock'
 const TIMEOUT_MS = 8000
 
-// 演示用的固定身份，接真接口后由登录态替换
-export const DEMO_USER_ID = 1
+// 演示用的固定设备 ID。契约 v1.3 起报告类接口一律按 device_id 查询——本项目无登录体系，
+// device_id 是唯一可用键，因此不再保留 DEMO_USER_ID。
 export const DEMO_DEVICE_ID = '65a1b2c3d4e5f6a7b8c9d0e1_esp32c3'
 
 export const isMock = USE_MOCK
@@ -68,22 +68,22 @@ function url(path) {
 }
 
 export const api = {
-  /** GET /report/daily?user_id={id}&date={YYYY-MM-DD} */
-  getDaily(userId = DEMO_USER_ID) {
+  /** GET /report/daily?device_id={id}&date={YYYY-MM-DD} */
+  getDaily(deviceId = DEMO_DEVICE_ID) {
     if (USE_MOCK) return request(`${MOCK_BASE}/report-daily.json`)
-    return request(url(`/report/daily?user_id=${userId}`))
+    return request(url(`/report/daily?device_id=${deviceId}`))
   },
 
-  /** GET /report/trend?user_id={id}&days=14 */
-  getTrend(userId = DEMO_USER_ID, days = 14) {
+  /** GET /report/trend?device_id={id}&days=14 */
+  getTrend(deviceId = DEMO_DEVICE_ID, days = 14) {
     if (USE_MOCK) return request(`${MOCK_BASE}/report-trend.json`)
-    return request(url(`/report/trend?user_id=${userId}&days=${days}`))
+    return request(url(`/report/trend?device_id=${deviceId}&days=${days}`))
   },
 
-  /** GET /advice?user_id={id} */
-  getAdvice(userId = DEMO_USER_ID) {
+  /** GET /advice?device_id={id} */
+  getAdvice(deviceId = DEMO_DEVICE_ID) {
     if (USE_MOCK) return request(`${MOCK_BASE}/advice.json`)
-    return request(url(`/advice?user_id=${userId}`))
+    return request(url(`/advice?device_id=${deviceId}`))
   },
 
   /** GET /device/{device_id}/status */
