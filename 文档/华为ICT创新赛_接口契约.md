@@ -1,6 +1,8 @@
-# 华为 ICT 创新赛 · 接口契约（冻结版 v1.3）
+# 华为 ICT 创新赛 · 接口契约（冻结版 v1.4）
 
 > 定稿：2026-11-02 ｜ **冻结日：2026-11-09（周一，W1 末）**
+>
+> **v1.4 变更（2026-11-08，A，真栈自检后修订）**：①**时长口径落地**：`bad_total_s = Σ min(bad_duration_s, 60)`（仅 class 1/2），`total_s = Σ 会话时长`（同一 `session_id` 的 max(ts)−min(ts)，不足 60 s 按 60 计，class 3 事件不计入），`bad_ratio = bad_total_s / total_s`（详见 §3.2）；②`session_id`/`posture_class` 改为**条件必填**——`trigger=3`（每日基线）时可省略，其余 trigger 必填（§1.4）；③`posture_class=3`（非佩戴）**既不计不良时长也不计监测时长**，设备摘下时应上报一条 class 3 作为**会话结束标记**（§1.5）；④§4 表结构 DDL 全面对齐后端实现（`device_id` 主键、`bad_duration_s` 列、`trigger_type`、五表）；⑤§5 `sess:cur` 类型修正为 **Hash**；⑥单条 `bad_duration_s` 超过 60 时云端按 60 计（防重复累加）。
 >
 > **v1.3 变更（2026-11-06，A）**：`/report/daily`、`/report/trend`、`/advice` 的查询参数由 `user_id` 改为 `device_id`（本项目无登录体系，`device_id` 是唯一可用键）；**响应字段不变**，以后端按本契约补齐为准。
 >
@@ -98,16 +100,16 @@ $oc/devices/{device_id}/sys/properties/report
 | 字段 | 类型 | 必填 | 取值范围 | 说明 |
 |---|---|---|---|---|
 | `ts` | int32 | ✅ | Unix 秒 | 设备侧事件时间 |
-| `session_id` | string(12) | ✅ | hex | 佩戴会话 ID，从戴上到摘下为一次会话 |
-| `posture_class` | int8 | ✅ | 0/1/2/3 | 0 正常；1 轻度低头；2 重度低头；3 非佩戴（摘下） |
-| `bad_duration_s` | int16 | ✅ | 0–65535 | **本次上报的新增不良秒数（增量，非累计值）**。云端用 `INCRBY sess:cur:{device_id}` 叠加成会话总量；设备若改报累计值，云端会重复累加 |
-| `pitch` | int16 | ✅ | −18000–18000 | 俯仰角 ×100（度） |
+| `session_id` | string(12) | ⚠️ | hex | 佩戴会话 ID，每次戴上生成新值、摘下即失效。**`trigger=3`（每日基线）时可省略**，其余 trigger 必填；省略时以 NULL 落库、不参与时长/会话统计，但 `battery` 会被设备状态接口读到 |
+| `posture_class` | int8 | ⚠️ | 0/1/2/3 | 0 正常；1 轻度低头；2 重度低头；3 非佩戴（摘下）。**`trigger=3` 时可省略**，其余 trigger 必填。**class 3 既不计不良时长也不计监测时长**，仅作会话结束标记 |
+| `bad_duration_s` | int16 | ✅ | 0–65535 | **本次上报的新增不良秒数（增量，非累计值）**。云端用 `INCRBY sess:cur:{device_id}` 叠加成会话总量；设备若改报累计值，云端会重复累加。**单条超过 60 时云端按 60 计**（节流规则决定单条最多覆盖 60 s） |
+| `pitch` | int16 | ✅ | −18000–18000 | 俯仰角 ×100（度）。**符号约定：低头（前倾）为正、抬头为负**；若传感器安装方向相反，固件必须在内部取反后再上报，云端不做符号猜测 |
 | `roll` | int16 | ✅ | −18000–18000 | 横滚角 ×100（度） |
 | `motion_var` | int16 | ✅ | 0–32767 | 5 s 窗口内加速度方差 |
 | `battery` | int8 | ✅ | 0–100 或 255 | 电量百分比；**255 = 未测量**（XIAO ESP32-C3 无法软件读电量，须外接 200 kΩ 分压到 A0，见执行方案 §2.3） |
 | `fw_ver` | string(16) | ✅ | semver | 固件版本 |
 | `trigger` | int8 | ✅ | 1/2/3/4 | 1 阈值触发；2 用户同步；3 每日基线；4 断网补传 |
-| `ts_valid` | int8 | ✅ | 0/1 | 1 已 SNTP 校时；0 未校时 |
+| `ts_valid` | int8 | ✅ | 0/1 | 1 已 SNTP 校时；0 未校时。**云端当前不落库**（`posture_event` 无此列），仅用于固件决定 `event_time` 是否可信；保留字段以免将来改协议 |
 | `event_time` | string | ⚠️ | `yyyyMMddTHHmmssZ` | **`ts_valid=1` 时必须带；`ts_valid=0` 时禁止带**（由平台打时间戳） |
 
 **约束**
@@ -123,7 +125,8 @@ $oc/devices/{device_id}/sys/properties/report
 | 无事件 | 不上报。设备深睡，每 60 s 醒来采一次判定 |
 | `posture_class` 未变化且 `bad_duration_s` 增量 < 60 | 不上报 |
 | 同一 `posture_class` 持续 | 最多每 60 s 报一次 |
-| 每日基线 | 每天本地时间 03:00 报一次（`trigger=3`），仅 `battery` + `fw_ver` + `ts` |
+| 摘下设备 | **上报一条 `posture_class=3`（`bad_duration_s=0`）作为会话结束标记**，云端用它切分 `session_id` 的会话时长 |
+| 每日基线 | 每天本地时间 03:00 报一次（`trigger=3`），仅 `battery` + `fw_ver` + `ts`，**不带 `session_id`/`posture_class`** |
 | 断网补传 | 重连后按时间顺序补传，间隔 ≥ 1 s，最多 200 条 |
 
 ---
@@ -171,18 +174,20 @@ $oc/devices/{device_id}/sys/properties/report
 >
 > ⚠️ 官方报文还可能携带本节未列出的字段：顶层 `event_time_ms`、`request_id`，以及 `notify_data.header.tags`、`header.gateway_id`、`app_id`。**后端解析必须忽略未知字段**，不得使用 `extra="forbid"` 一类严格模型。
 
-**后端处理顺序（固定，不得调换）**
+**后端接收顺序（以本顺序为准）**
 
 ```
-1. 校验 device_id 是否在 device 表
-2. Redis SETNX dedup:evt:{device_id}:{ts}   → 已存在则直接 200 返回
-3. Redis SET dev:online:{device_id} EX 300
-4. Redis INCRBY sess:cur:{device_id} bad_duration_s
-5. 写 posture_event 表（失败 → LPUSH queue:events）
-6. 返回 200 {"result_code":0}
+1. Redis SETNX dedup:evt:{device_id}:{ts} → 已存在则直接返回 200（不重复写库）
+2. 写库（同一事务）：device 不存在则自动建，再写 posture_event
+   失败 → RPUSH queue:events 并返回 200（平台不重试，服务启动时自动重放）
+3. Redis 状态更新：SET dev:online、维护 sess:cur（trigger=3 不更新）、删日报缓存
+   失败 → 只记日志、不影响第 2 步的写入结果
+4. 返回 200 {"result_code":0}
 ```
 
-> IoTDA 要求响应体 `{"result_code":0}`，否则视为推送失败会重试。
+> **为什么是这个顺序**：第 2 步是唯一不可恢复的动作（数据丢了就真丢了），所以放在最前；Redis 侧的在线态/会话态/缓存全是可重建的派生数据，失败可以安全降级为 no-op。早期文档写成"先 Redis 后写库"，与实现不符，v1.4 一并按实现校正。
+
+> IoTDA 要求响应体 `{"result_code":0}`，否则视为推送失败会重试。任何解析异常也必须兜住返回 200（见 §2.1 注意事项）。
 
 ---
 
@@ -195,7 +200,21 @@ Base：`http://<EIP>:8080/api/v1`
 { "code": 0, "msg": "ok", "data": { } }
 ```
 
-`code`：0 成功；1001 参数错误；1002 未授权；1003 资源不存在；2001 内部错误。
+`code`：**当前实现的全部业务码**（新增须在此登记）：
+
+| code | 含义 | 出现位置 |
+|---|---|---|
+| 0 | 成功 | 所有接口 |
+| 1001 | 参数校验失败 | 请求体/查询参数不合法（HTTP 422） |
+| 4004 | 建议不存在或已删除 | `POST /advice/{id}/feedback` |
+| 5000 | 服务器内部错误（兜底） | 未捕获异常（HTTP 500） |
+| 5001 | 日报生成失败 | `GET /report/daily` |
+| 5002 | 趋势生成失败 | `GET /report/trend` |
+| 5003 | 事件落库失败（已入兜底队列） | `POST /events` |
+| 5004 | 建议生成失败 | `GET /advice` |
+| 5005 | 反馈写入失败 | `POST /advice/{id}/feedback` |
+
+> 业务错误统一走 HTTP 200 + `code≠0`；只有参数校验（422）与未捕获异常（500）保留非 200 状态码。
 
 ### 3.1 接口清单
 
@@ -207,7 +226,7 @@ Base：`http://<EIP>:8080/api/v1`
 | GET | `/advice?device_id={id}` | 当前建议 |
 | POST | `/advice/{id}/feedback` | 干预反馈 |
 | GET | `/device/{device_id}/status` | 在线状态 / 电量 |
-| GET | `/group/overview` | 群体视图（stretch） |
+| GET | `/group/overview` | 群体视图：同日各设备不良占比降序排行（响应结构见 §3.7） |
 
 ### 3.2 `GET /report/daily`
 
@@ -228,6 +247,14 @@ Base：`http://<EIP>:8080/api/v1`
 ```
 
 `risk_level`：0 良好 / 1 关注 / 2 预警 / 3 高风险。
+
+> **时长口径（v1.4 冻结）**：设备上报是**稀疏事件流**（无事件不上报，见 §1.5），不能按报文条数推时长。定义如下：
+>
+> - `bad_total_s`（即 `bad_s`）= 当日所有事件的 `min(bad_duration_s, 60)` 之和，**只统计 `posture_class` 为 1/2 的事件**；class 3 与 trigger=3 不计。
+> - `total_s`（监测时长）= 当日各**会话**时长之和：同一 `session_id` 按 `max(ts) − min(ts)` 计（不足 60 s 按 60 计）；class 3 事件参与会话起止计算（它是结束标记）但自身不新增时长。
+> - `bad_ratio` = `bad_total_s / total_s`（`total_s=0` 时为 0）。
+>
+> **阈值**：`risk_level` 分界为 `bad_ratio` ≥ 0.15 / 0.30 / 0.50（1/2/3 级），以本节为准，后端 `stats.risk_level_of` 与建议文案共用此常量。
 
 > **时区**：`date` 与 `hourly[].hour` 一律按**东八区（UTC+8）**自然日/自然小时切分。设备上报的 `ts` 是 Unix 秒（UTC），后端统计时必须先转 UTC+8 再分桶，**不得直接用 UTC 切日**，否则晚上 8 点后的数据会落到第二天。
 
@@ -294,74 +321,105 @@ Base：`http://<EIP>:8080/api/v1`
 ```
 
 `online` 判定：`dev:online:{device_id}` 存在即为 true。
+`battery=255` 表示**未测量**（设备未接分压电路或本次未采到），前端必须渲染为"未测量 / --"，**不得显示 255%**。
+
+### 3.7 `GET /group/overview`
+
+查询参数：`date`（可选，`YYYY-MM-DD`，缺省为 UTC+8 今天）。
+
+```json
+{
+  "date": "2026-11-25",
+  "items": [
+    {
+      "rank": 1,
+      "device_id": "sim-001",
+      "online": true,
+      "total_s": 28800,
+      "bad_s": 3600,
+      "bad_ratio": 0.125,
+      "avg_pitch": 1998.5
+    }
+  ]
+}
+```
+
+- `items` 按 `bad_ratio` 降序（同值再按 `bad_s` 降序），`rank` 从 1 开始。
+- 只包含当日有事件的设备；各字段口径与 §3.2 一致。
+- 无数据时 `items` 为 `[]`（不是 `null`）。
 
 ---
 
 ## 4. 数据库（RDS for MySQL 8.0）
 
+> **v1.4：以下 DDL 与后端 ORM（`云端/app/models.py`）逐列对齐，W4 在 RDS 建表照抄本节即可。** 与 v1.2 的差异：全部表主键统一 `device_id`（无登录体系）；`posture_event` 落 `bad_duration_s`；`session_id`/`posture_class` 可空（trigger=3 基线报文）；`daily_stat`/`advice` 字段对齐实现。
+
 ```sql
 CREATE TABLE app_user (
-  user_id     BIGINT PRIMARY KEY AUTO_INCREMENT,
-  open_id     VARCHAR(64) UNIQUE,
-  nickname    VARCHAR(64),
-  created_at  DATETIME DEFAULT CURRENT_TIMESTAMP
+  id         BIGINT PRIMARY KEY AUTO_INCREMENT,
+  open_id    VARCHAR(64) NOT NULL,
+  nickname   VARCHAR(64) NOT NULL DEFAULT '',
+  created_at DATETIME,
+  UNIQUE KEY ix_app_user_open_id (open_id)
 );
 
 CREATE TABLE device (
-  device_id   VARCHAR(64) PRIMARY KEY,
-  user_id     BIGINT,
-  fw_ver      VARCHAR(16),
-  battery     TINYINT,
-  bind_at     DATETIME,
-  last_seen   DATETIME,
-  KEY idx_user (user_id)
+  device_id    VARCHAR(64) PRIMARY KEY,
+  user_id      BIGINT,
+  product_id   VARCHAR(64),
+  fw_ver       VARCHAR(32),
+  last_seen_at DATETIME,
+  created_at   DATETIME,
+  KEY ix_device_user (user_id)
 );
 
 CREATE TABLE posture_event (
-  id              BIGINT PRIMARY KEY AUTO_INCREMENT,
-  device_id       VARCHAR(64),
-  user_id         BIGINT,
-  ts              INT,
-  session_id      CHAR(32),
-  posture_class   TINYINT,
-  bad_duration_s  INT,
-  pitch           SMALLINT,
-  roll            SMALLINT,
-  motion_var      INT,
-  battery         TINYINT,
-  fw_ver          VARCHAR(16),
-  trigger_type    TINYINT,
-  KEY idx_user_ts (user_id, ts)
+  id             BIGINT PRIMARY KEY AUTO_INCREMENT,
+  device_id      VARCHAR(64) NOT NULL,
+  session_id     VARCHAR(12) NULL,
+  ts             INT NOT NULL,
+  posture_class  SMALLINT NULL,
+  bad_duration_s INT NOT NULL DEFAULT 0,
+  pitch          INT NOT NULL DEFAULT 0,
+  roll           INT NOT NULL DEFAULT 0,
+  motion_var     INT NOT NULL DEFAULT 0,
+  battery        SMALLINT NOT NULL DEFAULT 255,
+  fw_ver         VARCHAR(32) NULL,
+  trigger_type   SMALLINT NOT NULL,
+  created_at     DATETIME,
+  KEY ix_posture_event_device_ts (device_id, ts)
 );
 
 CREATE TABLE daily_stat (
-  id           BIGINT PRIMARY KEY AUTO_INCREMENT,
-  user_id      BIGINT,
-  stat_date    DATE,
-  bad_total_s  INT,
-  session_cnt  INT,
-  worst_hour   TINYINT,
-  risk_level   TINYINT,
-  UNIQUE KEY uk_user_date (user_id, stat_date)
+  id         BIGINT PRIMARY KEY AUTO_INCREMENT,
+  device_id  VARCHAR(64) NOT NULL,
+  stat_date  DATE NOT NULL,
+  total_s    INT NOT NULL DEFAULT 0,
+  bad_s      INT NOT NULL DEFAULT 0,
+  bad_ratio  FLOAT NOT NULL DEFAULT 0,
+  avg_pitch  FLOAT NOT NULL DEFAULT 0,
+  avg_roll   FLOAT NOT NULL DEFAULT 0,
+  updated_at DATETIME,
+  UNIQUE KEY uq_daily_stat_device_date (device_id, stat_date)
 );
 
 CREATE TABLE advice (
-  id                BIGINT PRIMARY KEY AUTO_INCREMENT,
-  user_id           BIGINT,
-  issued_at         DATETIME,
-  advice_type       VARCHAR(32),
-  content           TEXT,
-  baseline_json     JSON,
-  eval_window_days  TINYINT DEFAULT 7,
-  effect_pct        DECIMAL(5,2),
-  evaluated_at      DATETIME,
-  feedback_helpful  TINYINT,
-  feedback_note     VARCHAR(255),
-  feedback_at       DATETIME
+  id               BIGINT PRIMARY KEY AUTO_INCREMENT,
+  device_id        VARCHAR(64) NOT NULL,
+  advice_text      VARCHAR(512) NOT NULL,
+  level            INT NOT NULL DEFAULT 0,
+  effect_pct       INT NULL,
+  created_at       DATETIME,
+  feedback_helpful SMALLINT NULL,
+  feedback_note    VARCHAR(255) NULL,
+  feedback_at      DATETIME NULL,
+  KEY ix_advice_device (device_id)
 );
 ```
 
-> **`trigger` 是 MySQL 保留字**，表字段名为 `trigger_type`。MQTT payload 里仍叫 `trigger`，后端做映射。B 和 C 都不用管这个差异。
+> **`trigger` 是 MySQL 保留字**，表字段名为 `trigger_type`（旧文档 `trigger` 列名作废）。MQTT payload 里仍叫 `trigger`，后端做映射。B 和 C 都不用管这个差异。
+>
+> `advice.effect_pct`：**创建时为 NULL**，评估窗口（7 天）结束后由后端按「签发前一周日均不良时长 → 后一周日均不良时长」的改善百分比回填（改善为正、恶化为负）。
 
 ---
 
@@ -370,10 +428,23 @@ CREATE TABLE advice (
 | Key | 类型 | TTL | 作用 |
 |---|---|---|---|
 | `dev:online:{device_id}` | String | 300 s | 在线状态 |
-| `sess:cur:{device_id}` | String | 6 h | 当前会话累计不良秒数（`INCRBY`） |
+| `sess:cur:{device_id}` | **Hash**（fields: `session_id` / `bad_duration_s` / `started_at`） | 6 h | 当前会话累计不良秒数（`HINCRBY bad_duration_s`，即 §1.4 的增量叠加） |
 | `dedup:evt:{device_id}:{ts}` | String | 600 s | `SETNX` 去重 |
-| `queue:events` | List | — | 写库失败缓冲 |
-| `cache:report:daily:{user_id}:{date}` | String | 300 s | 报表缓存 |
+| `queue:events` | List | — | 写库失败缓冲（**服务启动时自动重放**，重放按 `device_id+ts` 防重） |
+| `cache:report:daily:{device_id}:{date}` | String | 300 s | 报表缓存 |
+
+**`sess:cur` 的维护规则（v1.4 明确）**
+
+- **换会话时整个 Hash 重建**：收到与当前 `session_id` 不同的会话报文，一次性覆盖 `session_id` / `bad_duration_s=0` / `started_at`——B 每个 session 都从零开始累计，靠的就是这条；只改字段不清零会让新会话继承上一段的累计值。
+- 同一会话内只 `HINCRBY bad_duration_s`（增量叠加）并刷新 TTL。
+- `trigger=3` 基线报文**不更新** `sess:cur`（没有 `session_id`，更新会把当前会话误清零）。
+- **Redis 不可用时全部降级为 no-op**：不阻止写库、不影响接口返回；此时去重与在线态失效，属预期行为。
+
+**`queue:events` 的重放规则（v1.4 明确）**
+
+- 服务启动时逐条 `LPOP` 重放，**重放前先删对应 `dedup:evt:{device_id}:{ts}`**（当初写库失败时该 key 已写入，不清会被自己挡住、数据永久丢失）。
+- **无法通过 schema 校验的条目：记录 error 日志后丢弃**——这类数据即使重放也入不了库，留着会变成毒丸、阻塞后续条目。
+- 重放时数据库仍不可用的条目：重新入队并中止本次重放，下次启动再试。
 
 ---
 
@@ -484,6 +555,7 @@ W3: C 接真 API
 | 2026-11-02 | v1.0 | 初版冻结稿 | A | A/B/C |
 | 2026-11-05 | v1.2 | ①`event` 改回 `report`；②`bad_duration_s` 明确为增量；③`advice` 补 feedback 三列；④`hourly` 明确 UTC+8；⑤补注忽略未知字段 | A（核对官方文档） | A/B/C |
 | 2026-11-06 | v1.3 | 查询参数 user_id→device_id（无登录体系）；明确响应字段以后端补齐为准 | A | A/B/C |
+| 2026-11-08 | v1.4 | ①时长口径冻结（§3.2：`bad_total_s=Σmin(bad_duration_s,60)`、`total_s=Σ会话时长`，class 3 不计）；②`session_id`/`posture_class` 条件必填（trigger=3 可省略）；③摘下报 class 3 作会话结束标记（§1.5）；④§4 DDL 对齐后端实现（五表、`device_id`、`trigger_type`）；⑤§5 `sess:cur` 修正为 Hash、`queue:events` 启动重放；⑥risk_level 阈值 0.15/0.30/0.50 写入契约；⑦**另含文档补齐**（§2.2 接收顺序、§3.7 群体视图、§1.4 字段语义、§5 键名与会话重置、§3 错误码表），**无行为变更，B/C 无需为此改代码** | A（真栈自检发现时长口径结构性缺陷） | A/B/C |
 
 ---
 

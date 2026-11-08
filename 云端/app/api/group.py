@@ -5,11 +5,10 @@ from sqlalchemy import select
 
 from app.api.deps import ApiResponse, ok
 from app.cache import get_redis
-from app.config import settings
-from app.models import PostureEvent
+from app.models import Device
 from app.schemas import GroupItem, GroupOverviewData, Resp
 from app.services import stats
-from app.services.stats import BAD_CLASSES, day_bounds
+
 
 router = APIRouter(prefix="/api/v1/group", tags=["群体视图"])
 
@@ -32,38 +31,20 @@ def group_overview(
             d = None
     d = d or stats.today_cst()
 
-    start_ts, end_ts = day_bounds(d)
-    rows = resp.db.execute(
-        select(
-            PostureEvent.device_id,
-            PostureEvent.posture_class,
-            PostureEvent.pitch,
-        )
-        .where(PostureEvent.ts >= start_ts, PostureEvent.ts < end_ts)
-    ).all()
-
-
-    agg = {}
-    for device_id, cls, pitch in rows:
-        a = agg.setdefault(device_id, {"cnt": 0, "bad": 0, "pitch_sum": 0})
-        a["cnt"] += 1
-        a["pitch_sum"] += pitch or 0
-        if cls in BAD_CLASSES:
-            a["bad"] += 1
+    device_ids = resp.db.execute(select(Device.device_id)).scalars().all()
 
     r = get_redis()
     items = []
-    for device_id, a in agg.items():
-        total_s = a["cnt"] * settings.sample_interval_s
-        bad_s = a["bad"] * settings.sample_interval_s
+    for device_id in device_ids:
+        report = stats.get_daily_report(resp.db, device_id, d)
         items.append(GroupItem(
             rank=0,
             device_id=device_id,
             online=r.get(f"dev:online:{device_id}") is not None,
-            total_s=total_s,
-            bad_s=bad_s,
-            bad_ratio=round(bad_s / total_s, 4) if total_s else 0.0,
-            avg_pitch=round(a["pitch_sum"] / a["cnt"], 1) if a["cnt"] else 0.0,
+            total_s=report["total_s"],
+            bad_s=report["bad_s"],
+            bad_ratio=report["bad_ratio"],
+            avg_pitch=report["avg_pitch"],
         ))
     items.sort(key=lambda x: (x.bad_ratio, x.bad_s), reverse=True)
     for i, item in enumerate(items):

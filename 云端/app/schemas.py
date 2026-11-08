@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Generic, List, Optional, TypeVar
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
 
 T = TypeVar("T")
 
@@ -52,32 +52,43 @@ class IoTDARequest(BaseModel):
     notify_data: NotifyData = Field(default_factory=NotifyData)
 
 
-class PostureProperties(BaseModel):
+class PostureFieldsMixin(BaseModel):
+    """session_id / posture_class 按 trigger 条件必填：trigger=3（每日基线）可省略。"""
+
+    session_id: Optional[str] = Field(default=None, pattern=r"^[0-9a-fA-F]{12}$")
+    posture_class: Optional[int] = Field(default=None, ge=0, le=3)
+    trigger: int = Field(default=2, ge=1, le=4)
+
+    @model_validator(mode="after")
+    def _check_baseline_fields(self):
+        if self.trigger != 3:
+            if not self.session_id:
+                raise ValueError("trigger != 3 时 session_id 必填（12 位 hex）")
+            if self.posture_class is None:
+                raise ValueError("trigger != 3 时 posture_class 必填（0/1/2/3）")
+        return self
+
+
+class PostureProperties(PostureFieldsMixin):
     ts: int = Field(ge=0)
-    session_id: str = Field(pattern=r"^[0-9a-fA-F]{12}$")
-    posture_class: int = Field(ge=0, le=3)
     bad_duration_s: int = Field(default=0, ge=0)
     pitch: int = 0
     roll: int = 0
     motion_var: int = 0
     battery: int = Field(default=255, ge=0, le=255)
     fw_ver: str = ""
-    trigger: int = Field(default=2, ge=1, le=4)
     ts_valid: int = 0
 
 
-class EventCreate(BaseModel):
+class EventCreate(PostureFieldsMixin):
     device_id: str = Field(min_length=1, max_length=64)
-    session_id: str = Field(pattern=r"^[0-9a-fA-F]{12}$")
     ts: int = Field(ge=0)
-    posture_class: int = Field(ge=0, le=3)
     bad_duration_s: int = Field(default=0, ge=0)
     pitch: int = 0
     roll: int = 0
     motion_var: int = 0
     battery: int = Field(default=255, ge=0, le=255)
     fw_ver: str = ""
-    trigger: int = Field(default=2, ge=1, le=4)
 
     def as_properties(self) -> "PostureProperties":
         return PostureProperties.model_validate(self.model_dump(exclude={"device_id"}))

@@ -1,8 +1,8 @@
 """契约一致性测试：从接口契约 §3.2–3.6 抽取 JSON 样例，逐字段断言后端响应。
 
-数据来源：`文档/华为ICT创新赛_接口契约.md`（v1.3）。
+数据来源：`文档/华为ICT创新赛_接口契约.md`（v1.4）。
 样例抽不出来时使用文件末尾 FALLBACK，并注明契约行号。
-运行：cd 云端 && python contract_test.py
+运行：cd 云端 && python contract_test.py（加 --real 走真 MySQL/Redis 的 *_test 库）
 """
 import json
 import os
@@ -14,15 +14,18 @@ from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8")
 
-from test_env import install_loopback_fallback
+from test_env import install_loopback_fallback, setup_real_stack
 
 install_loopback_fallback()
+REAL_STACK = setup_real_stack()
 
-_db = os.path.join(tempfile.gettempdir(), "neck_contract.db")
-if os.path.exists(_db):
-    os.remove(_db)
-os.environ["DATABASE_URL"] = "sqlite:///" + _db.replace("\\", "/")
-os.environ["REDIS_URL"] = "redis://127.0.0.1:1/0"
+if not REAL_STACK:
+    _db = os.path.join(tempfile.gettempdir(), "neck_contract.db")
+    if os.path.exists(_db):
+        os.remove(_db)
+    os.environ["DATABASE_URL"] = "sqlite:///" + _db.replace("\\", "/")
+    os.environ["REDIS_URL"] = "redis://127.0.0.1:1/0"
+print("数据栈：", "真 MySQL/Redis（*_test 库 + Redis db1）" if REAL_STACK else "sqlite + 死端口 Redis（降级路径）")
 
 from fastapi.testclient import TestClient
 
@@ -224,22 +227,22 @@ def ts_at(day_offset, hour, minute=0):
 
 
 seed_events = [
-    ("aaaaaaaaaaaa", ts_at(0, 9, 0), 2, 87),
-    ("bbbbbbbbbbbb", ts_at(0, 14, 0), 1, 92),
-    ("bbbbbbbbbbbb", ts_at(0, 14, 30), 3, 92),
-    ("cccccccccccc", ts_at(1, 15, 0), 2, 85),
-    ("dddddddddddd", ts_at(2, 10, 0), 1, 80),
+    ("aaaaaaaaaaaa", ts_at(0, 9, 0), 2, 15, 87),
+    ("bbbbbbbbbbbb", ts_at(0, 14, 0), 1, 45, 92),
+    ("bbbbbbbbbbbb", ts_at(0, 14, 30), 3, 0, 92),
+    ("cccccccccccc", ts_at(1, 15, 0), 2, 60, 85),
+    ("dddddddddddd", ts_at(2, 10, 0), 1, 30, 80),
 ]
 
 with TestClient(app) as client:
     seed_ok = True
-    for session_id, ts, posture_class, battery in seed_events:
+    for session_id, ts, posture_class, bad_dur, battery in seed_events:
         r = client.post("/api/v1/events", json={
             "device_id": DEVICE_ID,
             "session_id": session_id,
             "ts": ts,
             "posture_class": posture_class,
-            "bad_duration_s": 15,
+            "bad_duration_s": bad_dur,
             "pitch": 1500,
             "roll": 80,
             "motion_var": 120,
@@ -259,6 +262,8 @@ with TestClient(app) as client:
         record("§3.2 session_cnt = 当日 distinct session_id 数", daily.get("session_cnt") == 2, f"实际 {daily.get('session_cnt')}")
         record("§3.2 worst_hour = bad_s 最大的小时", daily.get("worst_hour") == 14, f"实际 {daily.get('worst_hour')}")
         record("§3.2 risk_level 在 0–3", daily.get("risk_level") in (0, 1, 2, 3), f"实际 {daily.get('risk_level')}")
+        record("§3.2 bad_total_s = Σmin(bad_duration_s,60)，class3 不计", daily.get("bad_total_s") == 60, f"实际 {daily.get('bad_total_s')}")
+        record("§3.2 total_s = Σ会话时长（单事件 60 + 1800）", daily.get("total_s") == 1860, f"实际 {daily.get('total_s')}")
 
     trend_path = api_path(trend_tpl)
     r = client.get(trend_path)
@@ -267,6 +272,8 @@ with TestClient(app) as client:
     check_object("§3.3", samples["3.3"], trend)
     if isinstance(trend, dict):
         record("§3.3 trend 取值合法", trend.get("trend") in ("improving", "stable", "worsening"), f"实际 {trend.get('trend')}")
+        series = trend.get("series") or []
+        record("§3.3 series 末日 bad_total_s 与日报一致", bool(series) and series[-1].get("bad_total_s") == 60, f"实际 {series[-1].get('bad_total_s') if series else 'N/A'}")
 
     advice_path = api_path(advice_tpl)
     r = client.get(advice_path)
@@ -296,6 +303,50 @@ with TestClient(app) as client:
     record("§3.6 GET /device/{id}/status 返回 HTTP 200", r.status_code == 200, r.text[:80])
     status = r.json().get("data") if r.status_code == 200 else None
     check_object("§3.6", samples["3.6"], status)
+
+    r = client.post("/api/v1/events", json={
+        "device_id": DEVICE_ID,
+        "session_id": "eeeeeeeeeeee",
+        "ts": ts_at(0, 16, 0),
+        "posture_class": 1,
+        "bad_duration_s": 95,
+        "pitch": 1500,
+        "roll": 80,
+        "motion_var": 120,
+        "battery": 99,
+        "fw_ver": "0.1.0",
+        "trigger": 2,
+    })
+    r = client.get(daily_path)
+    daily2 = r.json().get("data") if r.status_code == 200 else {}
+    record("§1.4 单条 bad_duration_s 超 60 按 60 计", daily2.get("bad_total_s") == 120 and daily2.get("total_s") == 1920,
+           f"bad_total_s={daily2.get('bad_total_s')} total_s={daily2.get('total_s')}")
+
+    r = client.post("/api/v1/events", json={
+        "device_id": DEVICE_ID,
+        "ts": ts_at(0, 20, 0),
+        "battery": 77,
+        "fw_ver": "0.1.0",
+        "trigger": 3,
+    })
+    record("§1.4 trigger=3 基线报文可省 session_id/posture_class", r.status_code == 200 and r.json().get("code") == 0, r.text[:80])
+
+    r = client.get(daily_path)
+    daily3 = r.json().get("data") if r.status_code == 200 else {}
+    record("§1.5 基线报文不计入时长与会话", daily3.get("bad_total_s") == 120 and daily3.get("total_s") == 1920 and daily3.get("session_cnt") == 3,
+           f"bad={daily3.get('bad_total_s')} total={daily3.get('total_s')} sessions={daily3.get('session_cnt')}")
+
+    r = client.get(status_path)
+    status2 = r.json().get("data") if r.status_code == 200 else {}
+    record("§1.5 基线报文电量落库", status2.get("battery") == 77, f"实际 {status2.get('battery')}")
+
+    r = client.post("/api/v1/events", json={
+        "device_id": DEVICE_ID,
+        "ts": ts_at(0, 10, 0),
+        "posture_class": 1,
+        "trigger": 2,
+    })
+    record("§1.4 非 trigger=3 缺 session_id 返回 422/1001", r.status_code == 422 and r.json().get("code") == 1001, r.text[:80])
 
     for ratio, expected in ((0.1499, 0), (0.15, 1), (0.2999, 1), (0.3, 2), (0.4999, 2), (0.5, 3)):
         actual = risk_level_of(ratio)

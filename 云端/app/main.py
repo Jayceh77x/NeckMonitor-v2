@@ -12,6 +12,7 @@ from app.cache import get_redis
 from app.config import settings
 from app.db import Base, engine
 from app.schemas import Resp
+from app.services.ingest import drain_event_queue
 
 logging.basicConfig(
     level=logging.INFO,
@@ -27,6 +28,10 @@ async def lifespan(app: FastAPI):
     cache = get_redis()
     if not cache.available():
         logger.warning("Redis 不可用，服务以降级模式启动（缓存/去重/在线态为 no-op）")
+    else:
+        replayed = drain_event_queue()
+        if replayed:
+            logger.info("queue:events 启动重放 %d 条", replayed)
     yield
     cache.close()
     logger.info("服务已关闭")

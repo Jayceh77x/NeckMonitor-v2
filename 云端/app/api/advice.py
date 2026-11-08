@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Path, Query
 
 from app.api.deps import ApiResponse, fail, ok
-from app.cache import get_redis
+
 from app.models import Advice
 from app.schemas import AdviceData, AdviceFeedback, Resp
 from app.services.advice import build_advice_data, get_or_create_advice

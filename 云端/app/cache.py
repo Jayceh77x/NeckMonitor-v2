@@ -67,6 +67,16 @@ class RedisCompat:
     def delete(self, key: str) -> bool:
         return bool(self._run(lambda c: c.delete(key), default=False))
 
+    def delete_pattern(self, pattern: str) -> int:
+        def _op(c):
+            n = 0
+            for key in c.scan_iter(match=pattern, count=100):
+                c.delete(key)
+                n += 1
+            return n
+
+        return self._run(_op, default=0) or 0
+
     def hset(self, key: str, mapping: dict) -> bool:
         return bool(self._run(lambda c: c.hset(key, mapping=mapping), default=False))
 
