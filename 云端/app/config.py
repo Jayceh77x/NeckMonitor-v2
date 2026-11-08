@@ -8,12 +8,12 @@ class Settings(BaseSettings):
     env: str = "dev"
     database_url: str = "sqlite:///./cloud_dev.db"
     redis_url: str = "redis://localhost:6379/0"
-    sample_interval_s: int = 30
+    report_window_s: int = 60
     online_ttl_s: int = 300
     session_ttl_s: int = 21600
     dedup_ttl_s: int = 600
     report_cache_ttl_s: int = 300
-    advice_cache_ttl_s: int = 300
+
     cors_origins: str = "*"
 
 

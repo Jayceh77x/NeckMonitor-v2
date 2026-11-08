@@ -4,15 +4,18 @@ import tempfile
 
 sys.stdout.reconfigure(encoding="utf-8")
 
-from test_env import install_loopback_fallback
+from test_env import install_loopback_fallback, setup_real_stack
 
 install_loopback_fallback()
+REAL_STACK = setup_real_stack()
 
-_smoke_db = os.path.join(tempfile.gettempdir(), "neck_smoke.db")
-if os.path.exists(_smoke_db):
-    os.remove(_smoke_db)
-os.environ["DATABASE_URL"] = "sqlite:///" + _smoke_db.replace(chr(92), "/")
-os.environ["REDIS_URL"] = "redis://127.0.0.1:1/0"
+if not REAL_STACK:
+    _smoke_db = os.path.join(tempfile.gettempdir(), "neck_smoke.db")
+    if os.path.exists(_smoke_db):
+        os.remove(_smoke_db)
+    os.environ["DATABASE_URL"] = "sqlite:///" + _smoke_db.replace(chr(92), "/")
+    os.environ["REDIS_URL"] = "redis://127.0.0.1:1/0"
+print("数据栈：", "真 MySQL/Redis（*_test 库 + Redis db1）" if REAL_STACK else "sqlite + 死端口 Redis（降级路径）")
 
 import time
 
@@ -97,8 +100,8 @@ with TestClient(app) as client:
 
     r = client.get("/api/v1/report/daily?device_id=DEV001")
     d = r.json()["data"]
-    check("推送后日报有数据", d["total_s"] in (30, 60) and d["bad_s"] in (30, 60) and d["bad_ratio"] == 1.0,
-          f"total_s={d['total_s']} bad_s={d['bad_s']}")
+    check("推送后日报按真实时长口径", d["total_s"] == 60 and d["bad_s"] in (15, 30) and d["bad_ratio"] in (0.25, 0.5),
+          f"total_s={d['total_s']} bad_s={d['bad_s']} ratio={d['bad_ratio']}（Redis 降级时重复推送不去重，bad_s 翻倍属预期）")
 
     r = client.post("/api/v1/events", json={
         "device_id": "DEV002",
@@ -141,6 +144,75 @@ with TestClient(app) as client:
     d = r.json()["data"]
     check("设备状态含库内信息", d["latest_posture_class"] == 2 and d["battery"] == 88 and d["latest_ts"] == ts,
           f"class={d['latest_posture_class']} battery={d['battery']}")
+
+    r = client.post("/api/v1/events", json={
+        "device_id": "DEV003",
+        "ts": ts + 120,
+        "battery": 66,
+        "fw_ver": "1.0.3",
+        "trigger": 3,
+    })
+    check("trigger=3 基线报文可省 session/class", r.status_code == 200 and r.json()["code"] == 0 and r.json()["data"]["event_id"] > 0, r.text[:80])
+
+    r = client.get("/api/v1/device/DEV003/status")
+    d = r.json()["data"]
+    check("基线报文电量可见", d["battery"] == 66 and d["latest_posture_class"] is None, f"battery={d['battery']}")
+
+    r = client.get("/api/v1/report/daily?device_id=DEV003")
+    d = r.json()["data"]
+    check("基线报文不计入时长", d["total_s"] == 0 and d["session_cnt"] == 0 and d["risk_level"] == 0,
+          f"total_s={d['total_s']} session_cnt={d['session_cnt']}")
+
+    for i in range(4):
+        r = client.post("/api/v1/events", json={
+            "device_id": "DEV004",
+            "session_id": "0123456789ab",
+            "ts": ts + 200 + i * 60,
+            "posture_class": 0,
+            "bad_duration_s": 0,
+            "pitch": 1000,
+            "roll": 50,
+            "motion_var": 80,
+            "battery": 90,
+            "fw_ver": "1.0.3",
+            "trigger": 2,
+        })
+    for i in range(4):
+        r = client.post("/api/v1/events", json={
+            "device_id": "DEV004",
+            "session_id": "0123456789ab",
+            "ts": ts + 460 + i * 60,
+            "posture_class": 3,
+            "bad_duration_s": 0,
+            "pitch": 0,
+            "roll": 0,
+            "motion_var": 0,
+            "battery": 90,
+            "fw_ver": "1.0.3",
+            "trigger": 2,
+        })
+    r = client.get("/api/v1/report/daily?device_id=DEV004")
+    d = r.json()["data"]
+    check("摘下(class 3)不计不良不新增时长", d["bad_s"] == 0 and d["bad_ratio"] == 0.0 and d["total_s"] == 440,
+          f"bad_s={d['bad_s']} total_s={d['total_s']}")
+
+    r = client.post("/api/v1/events", json={
+        "device_id": "DEV005",
+        "session_id": "fedcba987654",
+        "ts": ts + 700,
+        "posture_class": 2,
+        "bad_duration_s": 95,
+        "pitch": 2800,
+        "roll": 100,
+        "motion_var": 300,
+        "battery": 85,
+        "fw_ver": "1.0.3",
+        "trigger": 2,
+    })
+    r = client.get("/api/v1/report/daily?device_id=DEV005")
+    d = r.json()["data"]
+    check("bad_duration_s 超 60 截断为 60", d["bad_s"] == 60 and d["total_s"] == 60,
+          f"bad_s={d['bad_s']} total_s={d['total_s']}")
 
     r = client.get("/openapi.json")
     has_summary = all(

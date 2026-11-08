@@ -12,7 +12,8 @@ from app.models import DailyStat, PostureEvent
 logger = logging.getLogger(__name__)
 
 CST = timezone(timedelta(hours=8))
-BAD_CLASSES = (1, 2, 3)
+BAD_CLASSES = (1, 2)
+
 
 
 def day_bounds(d: date):
@@ -55,6 +56,7 @@ def get_daily_report(db: Session, device_id: str, d: date) -> dict:
         select(
             PostureEvent.session_id,
             PostureEvent.posture_class,
+            PostureEvent.bad_duration_s,
             PostureEvent.pitch,
             PostureEvent.roll,
             PostureEvent.ts,
@@ -67,29 +69,40 @@ def get_daily_report(db: Session, device_id: str, d: date) -> dict:
     ).all()
 
     hourly = _empty_hourly()
-    total_cnt = 0
-    bad_cnt = 0
+    bad_s = 0
+    cnt = 0
     pitch_sum = 0
     roll_sum = 0
-    sessions = set()
-    for session_id, cls, pitch, roll, ts in events:
-        sessions.add(session_id)
-        hour = datetime.fromtimestamp(ts, CST).hour
-        bucket = hourly[hour]
-        bucket["count"] += 1
-        bucket["total_s"] += settings.sample_interval_s
-        total_cnt += 1
+    sessions = {}
+    for session_id, cls, bad_dur, pitch, roll, ts in events:
+        if session_id:
+            lo, hi = sessions.get(session_id, (ts, ts))
+            sessions[session_id] = (min(lo, ts), max(hi, ts))
+        if cls is None or cls == 3:
+            continue
+        cnt += 1
         pitch_sum += pitch or 0
         roll_sum += roll or 0
+        bucket = hourly[(ts - start_ts) // 3600]
+        bucket["count"] += 1
         if cls in BAD_CLASSES:
-            bad_cnt += 1
-            bucket["bad_s"] += settings.sample_interval_s
+            contrib = min(bad_dur or 0, settings.report_window_s)
+            bad_s += contrib
+            bucket["bad_s"] += contrib
+
+    for lo, hi in sessions.values():
+        cur = lo
+        stop = min(max(hi, lo + settings.report_window_s), end_ts)
+        while cur < stop:
+            hour = (cur - start_ts) // 3600
+            seg_end = min(stop, start_ts + (hour + 1) * 3600)
+            hourly[hour]["total_s"] += seg_end - cur
+            cur = seg_end
     for bucket in hourly:
         if bucket["total_s"]:
             bucket["bad_ratio"] = round(bucket["bad_s"] / bucket["total_s"], 4)
 
-    total_s = total_cnt * settings.sample_interval_s
-    bad_s = bad_cnt * settings.sample_interval_s
+    total_s = sum(b["total_s"] for b in hourly)
     bad_ratio = round(bad_s / total_s, 4) if total_s else 0.0
     report = {
         "device_id": device_id,
@@ -97,10 +110,10 @@ def get_daily_report(db: Session, device_id: str, d: date) -> dict:
         "total_s": total_s,
         "bad_s": bad_s,
         "bad_ratio": bad_ratio,
-        "avg_pitch": round(pitch_sum / total_cnt, 1) if total_cnt else 0.0,
-        "avg_roll": round(roll_sum / total_cnt, 1) if total_cnt else 0.0,
+        "avg_pitch": round(pitch_sum / cnt, 1) if cnt else 0.0,
+        "avg_roll": round(roll_sum / cnt, 1) if cnt else 0.0,
         "hourly": hourly,
-        "event_count": total_cnt,
+        "event_count": cnt,
         "bad_total_s": bad_s,
         "session_cnt": len(sessions),
         "worst_hour": _worst_hour(hourly),
