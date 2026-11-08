@@ -1,0 +1,93 @@
+{
+  "database_rows": [
+    {
+      "id": 1,
+      "device_id": "neck-001",
+      "ts": 1794128094,
+      "session_id": "d972ff403829",
+      "posture_class": 3,
+      "bad_duration_s": 0,
+      "pitch": 1,
+      "roll": 1,
+      "motion_var": 0,
+      "battery": 255,
+      "fw_ver": "0.2.0-bench",
+      "trigger_type": 2
+    },
+    {
+      "id": 2,
+      "device_id": "neck-001",
+      "ts": 1794131665,
+      "session_id": "9ac842306ada",
+      "posture_class": 3,
+      "bad_duration_s": 0,
+      "pitch": 420,
+      "roll": 25,
+      "motion_var": 0,
+      "battery": 255,
+      "fw_ver": "0.2.0-bench",
+      "trigger_type": 2
+    },
+    {
+      "id": 3,
+      "device_id": "neck-001",
+      "ts": 1794131730,
+      "session_id": "9ac842306ada",
+      "posture_class": 3,
+      "bad_duration_s": 0,
+      "pitch": 421,
+      "roll": 19,
+      "motion_var": 0,
+      "battery": 255,
+      "fw_ver": "0.2.0-bench",
+      "trigger_type": 2
+    }
+  ],
+  "state": {
+    "schema_version": 1,
+    "device_id": "neck-001",
+    "serial": {
+      "connected": true,
+      "port": "COM14",
+      "last_sample_age_s": 0.014,
+      "last_error": null,
+      "samples_received": 1449,
+      "read_rate_hz": 20.0
+    },
+    "calibration": {
+      "calibrated": true,
+      "progress_s": 30,
+      "required_s": 30
+    },
+    "sample": {
+      "uptime_us": 2322332827,
+      "angle_valid": true,
+      "pitch_rel_deg": 4.215,
+      "roll_rel_deg": 0.177,
+      "ax_g": 0.50935,
+      "ay_g": -0.844057,
+      "az_g": -0.226554,
+      "acc_norm_g": 1.01153,
+      "received_at_utc": "2026-11-08T09:55:32.474647+00:00"
+    },
+    "report": {
+      "pending": false,
+      "last_request_at_utc": "2026-11-08T09:55:30.124143+00:00",
+      "last_forwarded": {
+        "ts": 1794131730,
+        "session_id": "9ac842306ada",
+        "pitch": 421,
+        "roll": 19,
+        "motion_var": 0,
+        "stored_at_utc": "2026-11-08T09:55:32.281105+00:00",
+        "event_id": 3,
+        "action": "forwarded_and_database_verified",
+        "source": "live_serial_sync"
+      },
+      "forwarded_count": 2,
+      "last_error": null,
+      "pending_forward_count": 0
+    },
+    "updated_at_utc": "2026-11-08T09:55:32.488259+00:00"
+  }
+}

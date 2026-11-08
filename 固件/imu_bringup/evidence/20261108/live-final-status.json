@@ -1,0 +1,43 @@
+{
+  "serial": {
+    "connected": true,
+    "port": "COM14",
+    "last_sample_age_s": 0.017,
+    "last_error": null,
+    "samples_received": 2179,
+    "read_rate_hz": 20.15
+  },
+  "calibration": {
+    "calibrated": true,
+    "progress_s": 30,
+    "required_s": 30
+  },
+  "last_forwarded": {
+    "ts": 1794132055,
+    "session_id": "9ac842306ada",
+    "pitch": 428,
+    "roll": 5,
+    "motion_var": 0,
+    "stored_at_utc": "2026-11-08T10:00:57.502551+00:00",
+    "event_id": 8,
+    "action": "forwarded_and_database_verified",
+    "source": "live_serial_sync"
+  },
+  "pending_forward_count": 0,
+  "database_count": 8,
+  "no_duplicate_device_ts": true,
+  "new_report_intervals_s": [
+    65,
+    65,
+    65,
+    65,
+    65,
+    65
+  ],
+  "all_formal_frontend_hashes_unchanged": true,
+  "process": {
+    "runner": "D:\\HUAWEIict\\固件\\imu_bringup\\tools\\live_serial_bridge.py",
+    "pid": 19968,
+    "started_at": "2026-11-08T17:59:39.2966939+08:00"
+  }
+}
