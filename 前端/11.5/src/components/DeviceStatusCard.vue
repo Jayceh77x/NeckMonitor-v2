@@ -6,6 +6,10 @@ import { formatRelative, isToday, formatClock, formatDateCN } from '../utils/for
  * 设备状态小卡 —— 在线状态 / 电量 / 固件版本
  * 数据来源：GET /device/{device_id}/status 的 data
  *   { device_id, online, battery, fw_ver, last_seen }
+ *
+ * 视觉约定：在线状态用一个 6px 实心点，不加发光。
+ * 原来那个点带 `box-shadow: 0 0 6px` 的绿色光晕——发光点是「AI 生成的界面」
+ * 最高频的装饰之一，而且它不传达任何比「绿点」更多的信息。
  */
 const props = defineProps({
   device: { type: Object, required: true }
@@ -43,7 +47,7 @@ const batteryText = computed(() => {
 const lastSeenText = computed(() => {
   const iso = props.device.last_seen
   if (!iso) return '—'
-  return isToday(iso) ? `今天 ${formatClock(iso)}` : formatDateCN(iso)
+  return isToday(iso) ? formatClock(iso) : formatDateCN(iso)
 })
 
 /**
@@ -67,17 +71,17 @@ const relativeHint = computed(() => {
     <div class="device-row">
       <span
         class="dot"
-        :class="device.online ? 'online' : 'offline'"
+        :class="device.online ? 'on' : 'off'"
         :aria-label="device.online ? '设备在线' : '设备离线'"
       ></span>
       <span class="device-status">{{ device.online ? '在线' : '离线' }}</span>
-      <span class="device-id" :title="device.device_id">{{ device.device_id }}</span>
+      <span class="device-id num" :title="device.device_id">{{ device.device_id }}</span>
     </div>
 
     <div class="device-metrics">
       <div class="metric">
         <span class="metric-label">电量</span>
-        <span class="metric-value" :class="batteryLevel">{{ batteryText }}</span>
+        <span class="metric-value num" :class="batteryLevel">{{ batteryText }}</span>
         <div
           v-if="!isUnmeasured"
           class="battery-bar"
@@ -95,13 +99,13 @@ const relativeHint = computed(() => {
       </div>
 
       <div class="metric">
-        <span class="metric-label">固件版本</span>
-        <span class="metric-value fw">v{{ device.fw_ver || '—' }}</span>
+        <span class="metric-label">固件</span>
+        <span class="metric-value num fw">v{{ device.fw_ver || '—' }}</span>
       </div>
 
       <div class="metric">
         <span class="metric-label">最后上报</span>
-        <span class="metric-value time">{{ lastSeenText }}</span>
+        <span class="metric-value num time">{{ lastSeenText }}</span>
         <span v-if="relativeHint" class="metric-hint">{{ relativeHint }}</span>
       </div>
     </div>
@@ -110,10 +114,7 @@ const relativeHint = computed(() => {
 
 <style scoped>
 .device-card {
-  background: var(--surface-2);
-  border: 1px solid #334155;
-  border-radius: 12px;
-  padding: 16px;
+  padding-top: 12px;
 }
 .device-row {
   display: flex;
@@ -123,99 +124,100 @@ const relativeHint = computed(() => {
   min-width: 0;
 }
 .dot {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   flex-shrink: 0;
 }
-.online {
-  background: #34d399;
-  box-shadow: 0 0 6px #34d399;
+.dot.on {
+  background: var(--ok);
 }
-.offline {
-  background: #64748b;
+/* 离线用空心圈：实心灰点和在线绿点只差颜色，色弱用户分不出来 */
+.dot.off {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--text-3);
 }
 .device-status {
-  font-weight: 600;
+  font-size: 13px;
   color: var(--text);
-  font-size: 14px;
   flex-shrink: 0;
 }
 .device-id {
   font-size: 11px;
-  color: #64748b;
+  color: var(--text-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
 }
+
 /* 原 3 列固定 grid 在 360px 屏上每列仅约 90px，
    "最后上报" 的时间会溢出。改成 auto-fit 自动折行。 */
 .device-metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
-  gap: 14px 12px;
+  gap: 16px 12px;
 }
 .metric {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
 }
 .metric-label {
   font-size: 11px;
-  color: #64748b;
+  color: var(--text-3);
 }
 .metric-value {
-  font-size: 16px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 500;
   color: var(--text);
-  line-height: 1.2;
+  line-height: 1.3;
 }
 .metric-value.low {
-  color: #f87171;
+  color: var(--risk);
 }
 .metric-value.mid {
-  color: #fbbf24;
+  color: var(--watch);
 }
 .metric-value.fw {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 12px;
+  color: var(--text-2);
 }
-/* 「未测量」是状态词不是数字，别用 16px 粗体，免得看着像个读数 */
+/* 「未测量」是状态词不是数字，别用 15px 读数样式 */
 .metric-value.unknown {
-  font-size: 13px;
-  font-weight: 500;
-  color: #94a3b8;
+  font-size: 12px;
+  color: var(--text-3);
 }
 .metric-value.time {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 12px;
+  color: var(--text-2);
   white-space: nowrap;
 }
 .metric-hint {
   font-size: 11px;
-  color: #64748b;
+  color: var(--text-3);
 }
+
 .battery-bar {
   width: 100%;
-  height: 4px;
-  background: #0f172a;
-  border-radius: 2px;
+  height: 2px;
+  background: var(--surface-3);
+  border-radius: 1px;
   overflow: hidden;
-  margin-top: 2px;
+  margin-top: 3px;
 }
 .battery-fill {
   height: 100%;
-  border-radius: 2px;
-  transition: width 0.3s;
-  background: #34d399;
+  border-radius: 1px;
+  transition: width 0.3s ease;
+  background: var(--ok);
 }
 /* 原来无论电量多少进度条都是绿色，和变红的百分比自相矛盾 */
 .battery-fill.mid {
-  background: #fbbf24;
+  background: var(--watch);
 }
 .battery-fill.low {
-  background: #f87171;
+  background: var(--risk);
 }
 </style>

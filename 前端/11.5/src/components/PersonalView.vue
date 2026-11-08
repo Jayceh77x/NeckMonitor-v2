@@ -14,6 +14,10 @@ import { formatDuration, formatDateCN } from '../utils/format'
  * 1. 用 allSettled 替代 Promise.all：单个接口失败只影响对应卡片，不再整页白屏。
  * 2. 首屏先渲染骨架，不等 fetch 完成——移动端弱网下体感明显更好。
  * 3. 补上契约里有但没展示的 session_cnt / worst_hour / date。
+ *
+ * 布局：桌面两列（主区放两张图，侧栏放建议与设备），手机单列。
+ * 原来是一列 860px 居中，在 1440 屏上两侧各空 300px，四张等宽卡片竖着堆，
+ * 读起来像文档而不像仪表盘。
  */
 
 const loading = ref(true)
@@ -25,11 +29,15 @@ const trend = ref(null)
 const advice = ref(null)
 const device = ref(null)
 
+/**
+ * risk_level 的四档配色（契约 §3.2：0 良好 / 1 关注 / 2 预警 / 3 高风险）
+ * 语义色已压低饱和度，避免和唯一的数据强调色（琥珀）抢注意力。
+ */
 const riskMap = {
-  0: { label: '良好', color: '#34d399' },
-  1: { label: '关注', color: '#fbbf24' },
-  2: { label: '预警', color: '#f97316' },
-  3: { label: '高风险', color: '#f87171' }
+  0: { label: '良好', color: 'var(--ok)' },
+  1: { label: '关注', color: 'var(--watch)' },
+  2: { label: '预警', color: 'var(--warn)' },
+  3: { label: '高风险', color: 'var(--risk)' }
 }
 
 const trendLabel = {
@@ -38,7 +46,23 @@ const trendLabel = {
   worsening: { text: '需注意', tone: 'bad' }
 }
 
-const risk = computed(() => riskMap[daily.value?.risk_level] ?? { label: '—', color: '#64748b' })
+const risk = computed(() => riskMap[daily.value?.risk_level] ?? { label: '—', color: 'var(--text-3)' })
+
+/**
+ * 副标题和图表说明用 computed 拼，不用模板里的 <template v-if>。
+ * 原因：模板里跨行的 <template> 会留下缩进空白，渲染出「11 月 8 日 ·  今日」
+ * 这种双空格，肉眼能看出来。
+ */
+const viewSub = computed(() => {
+  const d = daily.value?.date
+  return d ? `${formatDateCN(d)} · 今日姿态与近两周趋势` : '今日姿态与近两周趋势'
+})
+
+const trendSub = computed(() =>
+  trend.value?.baseline?.bad_total_s_mean
+    ? '每天低头总时长 · 虚线为个人基线'
+    : '每天低头总时长'
+)
 const trendInfo = computed(() => trendLabel[trend.value?.trend] ?? null)
 const hasAnyData = computed(() => !!(daily.value || trend.value || advice.value || device.value))
 const failedCount = computed(() => Object.keys(partialErrors.value).length)
@@ -77,112 +101,103 @@ onMounted(loadAll)
 
 <template>
   <div class="personal-view">
-    <!-- 顶部元信息：数据日期 + mock 标识 -->
-    <div class="meta-row">
-      <span v-if="daily?.date" class="meta-date">
-        {{ formatDateCN(daily.date) }} 数据
-      </span>
-      <span v-if="isMock" class="meta-badge" title="当前读取 public/mock 下的本地样例，非真实设备数据">
-        示例数据 · MOCK
-      </span>
-    </div>
+    <header class="view-head">
+      <h2 class="view-title">个人视图</h2>
+      <p class="view-sub">{{ viewSub }}</p>
+    </header>
+
+    <p v-if="isMock" class="mock-note">示例数据 · 来自本地 mock 文件</p>
 
     <!-- 整页错误 -->
     <div v-if="error" class="state-box">
-      <p class="error-text">加载失败：{{ error }}</p>
-      <button class="retry-btn" @click="loadAll">重试</button>
+      <p class="state-text">{{ error }}</p>
+      <button class="btn-primary" @click="loadAll">重新加载</button>
     </div>
 
-    <template v-else>
-      <!-- 顶部概览 -->
-      <section class="overview">
-        <div class="overview-main">
-          <span class="overview-label">今日低头总时长</span>
-          <span v-if="loading" class="sk sk-value"></span>
-          <span v-else class="overview-value">{{ formatDuration(daily?.bad_total_s) }}</span>
-        </div>
-
-        <div class="overview-side">
-          <div
-            class="overview-risk"
-            :style="{ borderColor: loading ? '#334155' : risk.color }"
-          >
-            <span
-              class="risk-dot"
-              :style="{ background: loading ? '#334155' : risk.color }"
-            ></span>
-            <span class="risk-label">风险 {{ loading ? '—' : risk.label }}</span>
+    <div v-else class="pv-grid">
+      <!-- 主区：今日总时长 + 两张图 -->
+      <div class="pv-col">
+        <!-- 概览：一个大数字承载整屏的重点，周围全部安静 -->
+        <section class="summary">
+          <div class="summary-main">
+            <p class="summary-label">今日低头总时长</p>
+            <p v-if="loading" class="summary-skeleton"></p>
+            <p v-else class="summary-value num">{{ formatDuration(daily?.bad_total_s) }}</p>
+            <p v-if="!loading" class="summary-meta">
+              <span class="num">{{ daily?.session_cnt ?? '—' }}</span> 次佩戴
+              <span class="dot-sep" aria-hidden="true">·</span>
+              最差 <span class="num">{{ daily?.worst_hour ?? '—' }}</span> 点
+            </p>
           </div>
 
-          <div v-if="!loading" class="overview-chips">
-            <span class="chip">佩戴 {{ daily?.session_cnt ?? '—' }} 次</span>
-            <span class="chip">最差 {{ daily?.worst_hour ?? '—' }} 点</span>
+          <!-- 风险等级用一道竖条 + 文字，不做彩色胶囊 -->
+          <div class="summary-risk">
+            <span class="risk-mark" :style="{ background: loading ? 'var(--line)' : risk.color }"></span>
+            <span class="risk-text">{{ loading ? '—' : risk.label }}</span>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <!-- 局部失败提示 -->
-      <p v-if="failedCount && hasAnyData" class="partial-warn">
-        有 {{ failedCount }} 个模块加载失败，已展示可用部分。
-        <button class="link-btn" @click="loadAll">重新加载</button>
-      </p>
-
-      <!-- 24 小时柱状图 -->
-      <section class="card">
-        <h2 class="card-title">今日姿态分布</h2>
-        <p class="card-sub">每小时低头累计时长</p>
-        <HourlyBarChart
-          v-if="daily?.hourly?.length"
-          :hourly="daily.hourly"
-          :worst-hour="daily.worst_hour"
-        />
-        <div v-else-if="loading" class="sk sk-chart"></div>
-        <p v-else class="empty-hint">暂无今日数据</p>
-      </section>
-
-      <!-- 14 天趋势 -->
-      <section class="card">
-        <h2 class="card-title">
-          14 天趋势
-          <span v-if="trendInfo" class="trend-badge" :class="trendInfo.tone">
-            {{ trendInfo.text }}
-          </span>
-        </h2>
-        <p class="card-sub">
-          每天低头总时长
-          <template v-if="trend?.baseline?.bad_total_s_mean">
-            · 虚线为个人基线
-          </template>
+        <!-- 局部失败提示 -->
+        <p v-if="failedCount && hasAnyData" class="partial-warn">
+          {{ failedCount }} 个模块加载失败，已展示可用部分。
+          <button class="btn-text" @click="loadAll">重新加载</button>
         </p>
-        <TrendLineChart
-          v-if="trend?.series?.length"
-          :series="trend.series"
-          :baseline="trend.baseline || {}"
-        />
-        <div v-else-if="loading" class="sk sk-chart"></div>
-        <p v-else class="empty-hint">暂无趋势数据</p>
-      </section>
 
-      <!-- 当前建议 -->
-      <section class="card">
-        <h2 class="card-title">当前建议</h2>
-        <AdviceCard
-          v-if="advice"
-          :advice="advice"
-          :submit-fn="submitFeedback"
-        />
-        <div v-else-if="loading" class="sk sk-advice"></div>
-        <p v-else class="empty-hint">暂无建议</p>
-      </section>
+        <!-- 24 小时柱状图 -->
+        <section class="card">
+          <div class="card-head">
+            <h3 class="card-title">今日姿态分布</h3>
+          </div>
+          <p class="card-sub">每小时低头累计时长（分钟）</p>
+          <HourlyBarChart
+            v-if="daily?.hourly?.length"
+            :hourly="daily.hourly"
+            :worst-hour="daily.worst_hour"
+          />
+          <div v-else-if="loading" class="sk sk-chart"></div>
+          <p v-else class="empty-hint">暂无今日数据</p>
+        </section>
 
-      <!-- 设备状态 -->
-      <section class="card">
-        <h2 class="card-title">设备状态</h2>
-        <DeviceStatusCard v-if="device" :device="device" />
-        <div v-else-if="loading" class="sk sk-device"></div>
-        <p v-else class="empty-hint">暂无设备数据</p>
-      </section>
-    </template>
+        <!-- 14 天趋势 -->
+        <section class="card">
+          <div class="card-head">
+            <h3 class="card-title">14 天趋势</h3>
+            <span v-if="trendInfo" class="trend-note" :class="trendInfo.tone">
+              {{ trendInfo.text }}
+            </span>
+          </div>
+          <p class="card-sub">{{ trendSub }}</p>
+          <TrendLineChart
+            v-if="trend?.series?.length"
+            :series="trend.series"
+            :baseline="trend.baseline || {}"
+          />
+          <div v-else-if="loading" class="sk sk-chart"></div>
+          <p v-else class="empty-hint">暂无趋势数据</p>
+        </section>
+      </div>
+
+      <!-- 侧栏：建议 + 设备 -->
+      <div class="pv-col">
+        <section class="card">
+          <div class="card-head">
+            <h3 class="card-title">当前建议</h3>
+          </div>
+          <AdviceCard v-if="advice" :advice="advice" :submit-fn="submitFeedback" />
+          <div v-else-if="loading" class="sk sk-advice"></div>
+          <p v-else class="empty-hint">暂无建议</p>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h3 class="card-title">设备状态</h3>
+          </div>
+          <DeviceStatusCard v-if="device" :device="device" />
+          <div v-else-if="loading" class="sk sk-device"></div>
+          <p v-else class="empty-hint">暂无设备数据</p>
+        </section>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -190,152 +205,133 @@ onMounted(loadAll)
 .personal-view {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
-/* ---------- 元信息 ---------- */
-.meta-row {
+/* ---------- 视图标题 ---------- */
+.view-head {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  min-height: 20px;
+  flex-direction: column;
+  gap: 2px;
 }
-.meta-date {
+.view-title {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text);
+  margin: 0;
+}
+.view-sub {
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-3);
+  margin: 0;
 }
-.meta-badge {
+.mock-note {
   font-size: 11px;
-  color: #fbbf24;
-  background: rgba(251, 191, 36, 0.1);
-  border: 1px solid rgba(251, 191, 36, 0.3);
-  border-radius: 5px;
-  padding: 2px 7px;
+  color: var(--text-3);
+  margin: -8px 0 0;
+}
+
+/* ---------- 两列网格 ---------- */
+.pv-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+@media (min-width: 900px) {
+  .pv-grid {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+.pv-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
 }
 
 /* ---------- 概览 ---------- */
-.overview {
+.summary {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
-  /* 原实现是死磕一行，360px 屏上「今日低头总时长 1小时12分钟」+ 风险卡会互相挤压 */
+  gap: 16px;
   flex-wrap: wrap;
-  background: linear-gradient(135deg, #1e3a8a 0%, #1e293b 100%);
-  border: 1px solid #334155;
+  padding: 18px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: 12px;
-  padding: 16px;
 }
-.overview-main {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.summary-main {
   min-width: 0;
 }
-.overview-label {
+.summary-label {
   font-size: 12px;
-  color: #94a3b8;
+  color: var(--text-3);
+  margin: 0 0 6px;
 }
-.overview-value {
-  font-size: clamp(22px, 7vw, 28px);
-  font-weight: 800;
-  color: #f8fafc;
-  line-height: 1.15;
-}
-.overview-side {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-}
-.overview-risk {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  background: rgba(15, 23, 42, 0.75);
-  border: 1px solid;
-  border-radius: 9px;
-  padding: 7px 12px;
-  white-space: nowrap;
-}
-.risk-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-.risk-label {
-  font-size: 13px;
-  font-weight: 600;
-  color: #e2e8f0;
-}
-.overview-chips {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-.chip {
-  font-size: 11px;
-  color: #94a3b8;
-  background: rgba(15, 23, 42, 0.6);
-  border-radius: 5px;
-  padding: 2px 7px;
-  white-space: nowrap;
-}
-
-/* ---------- 卡片 ---------- */
-.card {
-  background: var(--surface);
-  border: 1px solid #1e293b;
-  border-radius: 12px;
-  padding: 14px;
-}
-.card-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text);
-  margin: 0 0 2px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.card-sub {
-  font-size: 11px;
-  color: #64748b;
-  margin: 0 0 10px;
-}
-.trend-badge {
-  font-size: 11px;
+.summary-value {
+  font-size: clamp(26px, 6vw, 32px);
   font-weight: 500;
-  border-radius: 5px;
-  padding: 2px 7px;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  line-height: 1.15;
+  margin: 0;
 }
-.trend-badge.good {
-  color: #34d399;
-  background: rgba(52, 211, 153, 0.12);
+.summary-skeleton {
+  width: 150px;
+  height: 34px;
+  margin: 0;
+  border-radius: 6px;
+  background: var(--surface-2);
 }
-.trend-badge.flat {
-  color: #94a3b8;
-  background: rgba(148, 163, 184, 0.12);
+.summary-meta {
+  font-size: 12px;
+  color: var(--text-3);
+  margin: 8px 0 0;
 }
-.trend-badge.bad {
-  color: #f87171;
-  background: rgba(248, 113, 113, 0.12);
+.dot-sep {
+  margin: 0 6px;
+  color: var(--line-strong);
 }
 
-/* ---------- 骨架屏 ---------- */
+.summary-risk {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding-top: 2px;
+}
+/* 一道 3px 竖条 + 文字，像仪表上的状态指示 */
+.risk-mark {
+  width: 3px;
+  height: 26px;
+  border-radius: 1.5px;
+}
+.risk-text {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+/* ---------- 卡片内的趋势标注 ---------- */
+.trend-note {
+  font-size: 12px;
+}
+.trend-note.good {
+  color: var(--ok);
+}
+.trend-note.flat {
+  color: var(--text-3);
+}
+.trend-note.bad {
+  color: var(--risk);
+}
+
+/* ---------- 骨架屏：静态占位，不做循环 shimmer ---------- */
 .sk {
   display: block;
   border-radius: 8px;
-  background: linear-gradient(90deg, #1e293b 25%, #263449 37%, #1e293b 63%);
-  background-size: 400% 100%;
-  animation: shimmer 1.4s ease infinite;
-}
-.sk-value {
-  width: 140px;
-  height: 30px;
+  background: var(--surface-2);
 }
 .sk-chart {
   width: 100%;
@@ -343,75 +339,73 @@ onMounted(loadAll)
 }
 .sk-advice {
   width: 100%;
-  height: 110px;
+  height: 120px;
 }
 .sk-device {
   width: 100%;
-  height: 90px;
-}
-@keyframes shimmer {
-  0% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0 50%;
-  }
-}
-/* 尊重系统「减少动态效果」设置 */
-@media (prefers-reduced-motion: reduce) {
-  .sk {
-    animation: none;
-  }
+  height: 96px;
 }
 
-/* ---------- 状态提示 ---------- */
+/* ---------- 状态与操作 ---------- */
 .state-box {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
-  padding: 48px 0;
-  color: var(--text-muted);
+  padding: 32px 0;
 }
-.error-text {
-  color: #f87171;
-  font-size: 14px;
-  text-align: center;
+.state-text {
+  color: var(--risk);
+  font-size: 13px;
   margin: 0;
 }
-.retry-btn {
-  background: var(--accent-strong);
-  color: #fff;
+
+/* 深色主题下主按钮用 off-white + 深色字，比彩色按钮更克制 */
+.btn-primary {
+  background: var(--text);
+  color: var(--bg);
   border: none;
   border-radius: 8px;
-  min-height: 40px;
-  padding: 9px 22px;
-  font-size: 14px;
-  cursor: pointer;
-}
-.empty-hint {
+  min-height: 36px;
+  padding: 6px 16px;
   font-size: 13px;
-  color: #64748b;
-  text-align: center;
-  padding: 24px 0;
-  margin: 0;
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity 0.14s ease;
 }
-.partial-warn {
-  font-size: 12px;
-  color: #fbbf24;
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+.btn-primary:hover {
+  opacity: 0.88;
 }
-.link-btn {
+
+.btn-text {
   background: none;
   border: none;
-  color: var(--accent);
+  color: var(--text-2);
   font-size: 12px;
   cursor: pointer;
   padding: 0;
   text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.btn-text:hover {
+  color: var(--text);
+}
+
+.empty-hint {
+  font-size: 13px;
+  color: var(--text-3);
+  text-align: center;
+  padding: 24px 0;
+  margin: 0;
+}
+
+.partial-warn {
+  font-size: 12px;
+  color: var(--text-3);
+  margin: -4px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 </style>

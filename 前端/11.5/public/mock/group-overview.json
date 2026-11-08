@@ -1,0 +1,72 @@
+{
+  "code": 0,
+  "msg": "ok",
+  "data": {
+    "date": "2026-11-08",
+    "items": [
+      {
+        "rank": 1,
+        "device_id": "sim-014",
+        "online": true,
+        "total_s": 28800,
+        "bad_s": 18144,
+        "bad_ratio": 0.63,
+        "avg_pitch": 2864.5
+      },
+      {
+        "rank": 2,
+        "device_id": "sim-007",
+        "online": true,
+        "total_s": 26400,
+        "bad_s": 12408,
+        "bad_ratio": 0.47,
+        "avg_pitch": 2412.0
+      },
+      {
+        "rank": 3,
+        "device_id": "sim-021",
+        "online": false,
+        "total_s": 25200,
+        "bad_s": 8568,
+        "bad_ratio": 0.34,
+        "avg_pitch": 1988.3
+      },
+      {
+        "rank": 4,
+        "device_id": "sim-003",
+        "online": true,
+        "total_s": 21600,
+        "bad_s": 6048,
+        "bad_ratio": 0.28,
+        "avg_pitch": 1802.6
+      },
+      {
+        "rank": 5,
+        "device_id": "sim-009",
+        "online": true,
+        "total_s": 18000,
+        "bad_s": 3420,
+        "bad_ratio": 0.19,
+        "avg_pitch": 1521.4
+      },
+      {
+        "rank": 6,
+        "device_id": "sim-012",
+        "online": true,
+        "total_s": 14400,
+        "bad_s": 1584,
+        "bad_ratio": 0.11,
+        "avg_pitch": 1108.7
+      },
+      {
+        "rank": 7,
+        "device_id": "sim-018",
+        "online": false,
+        "total_s": 10800,
+        "bad_s": 648,
+        "bad_ratio": 0.06,
+        "avg_pitch": 864.2
+      }
+    ]
+  }
+}

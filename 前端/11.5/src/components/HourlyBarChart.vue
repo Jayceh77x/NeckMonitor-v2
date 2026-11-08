@@ -1,7 +1,7 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
-import { initChart, verticalGradient } from '../echarts'
-import { toMinutes, formatDuration, formatMinutesLabel } from '../utils/format'
+import { initChart } from '../echarts'
+import { toMinutes, formatDuration } from '../utils/format'
 
 /**
  * 24 小时柱状图 —— 每小时低头总时长
@@ -9,12 +9,33 @@ import { toMinutes, formatDuration, formatMinutesLabel } from '../utils/format'
  *
  * 单位处理：接口给的是「秒」，图上一律显示「分钟」，tooltip 显示精确到秒。
  * 数据本身不改，保证能和接口响应逐条对齐。
+ *
+ * 视觉约定：
+ * · 柱体一律中性灰，**只有最差的那一个小时用琥珀色**。
+ *   原来 24 根柱子全是蓝色渐变——每根都在喊，等于没有重点，
+ *   而且渐变柱是「AI 生成的图」最典型的特征之一。
+ * · 坐标轴刻度用等宽字体，读起来像仪表而不是网页。
  */
 const props = defineProps({
   hourly: { type: Array, required: true },
   // 契约 data.worst_hour，用于高亮最差时段；缺省时从 hourly 自行取最大值
   worstHour: { type: Number, default: null }
 })
+
+/**
+ * ECharts 走 canvas 渲染，不认 CSS 变量，颜色必须写实值。
+ * 下面这几个值与 src/style.css 里的令牌一一对应，改主题时两边一起改。
+ */
+const C = {
+  bar: '#676e77',
+  barWorst: '#e0a94a',
+  axis: '#676e77',
+  split: '#2b3037',
+  tipBg: '#1d2127',
+  tipBorder: '#2b3037',
+  tipText: '#e7e9ec'
+}
+const MONO = "ui-monospace, 'SF Mono', Menlo, Consolas, monospace"
 
 const chartEl = ref(null)
 let chart = null
@@ -43,7 +64,7 @@ function renderChart() {
     }
   }
   const rows = Array.from({ length: 24 }, (_, h) => ({ hour: h, bad_s: byHour.get(h) || 0 }))
-  const hours = rows.map((d) => `${d.hour}时`)
+  const hours = rows.map((d) => String(d.hour))
   const minutes = rows.map((d) => toMinutes(d.bad_s))
 
   // 最差时段：优先用契约字段，没有就从数据里找
@@ -53,24 +74,23 @@ function renderChart() {
   }
   const worstIndex = rows.findIndex((d) => d.hour === worst)
 
-  const baseColor = verticalGradient('#38bdf8', '#1d4ed8')
-  const worstColor = verticalGradient('#fb923c', '#ea580c')
-
   chart.setOption(
     {
-      grid: { left: 6, right: 10, top: 26, bottom: 4, containLabel: true },
+      grid: { left: 2, right: 8, top: 16, bottom: 2, containLabel: true },
       tooltip: {
         trigger: 'axis',
-        axisPointer: { type: 'shadow' },
+        axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(255,255,255,0.04)' } },
         confine: true,
-        backgroundColor: 'rgba(15,23,42,0.95)',
-        borderColor: '#334155',
-        textStyle: { color: '#e2e8f0', fontSize: 12 },
+        backgroundColor: C.tipBg,
+        borderColor: C.tipBorder,
+        borderWidth: 1,
+        padding: [8, 10],
+        textStyle: { color: C.tipText, fontSize: 12 },
         formatter: (params) => {
           const p = params[0]
           if (!p) return ''
           const raw = rows[p.dataIndex]
-          return `${p.axisValue}<br/>低头 ${formatDuration(raw?.bad_s ?? 0)}`
+          return `${raw.hour} 时　低头 ${formatDuration(raw?.bad_s ?? 0)}`
         }
       },
       xAxis: {
@@ -80,18 +100,17 @@ function renderChart() {
         axisLabel: {
           interval: pickInterval(hours.length, chart.getWidth() || 320),
           fontSize: 10,
-          color: '#94a3b8',
+          fontFamily: MONO,
+          color: C.axis,
           margin: 8
         },
-        axisLine: { lineStyle: { color: '#334155' } }
+        axisLine: { lineStyle: { color: C.split } }
       },
       yAxis: {
         type: 'value',
-        name: '分钟',
-        nameGap: 10,
-        nameTextStyle: { fontSize: 10, color: '#64748b', align: 'right' },
-        axisLabel: { fontSize: 10, color: '#94a3b8' },
-        splitLine: { lineStyle: { color: '#1e293b' } }
+        axisLabel: { fontSize: 10, fontFamily: MONO, color: C.axis, margin: 6 },
+        splitLine: { lineStyle: { color: C.split } },
+        axisLine: { show: false }
       },
       series: [
         {
@@ -99,13 +118,13 @@ function renderChart() {
           data: minutes.map((v, i) => ({
             value: v,
             itemStyle: {
-              color: i === worstIndex && worstIndex >= 0 ? worstColor : baseColor
+              color: i === worstIndex && worstIndex >= 0 ? C.barWorst : C.bar,
+              borderRadius: [2, 2, 0, 0]
             }
           })),
-          barMaxWidth: 18,
-          barCategoryGap: '32%',
-          itemStyle: { borderRadius: [4, 4, 0, 0] },
-          emphasis: { itemStyle: { opacity: 0.85 } }
+          barMaxWidth: 14,
+          barCategoryGap: '42%',
+          emphasis: { itemStyle: { color: C.barWorst } }
         }
       ]
     },

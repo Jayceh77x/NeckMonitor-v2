@@ -35,24 +35,9 @@ export function initChart(el) {
 }
 
 /**
- * 竖向线性渐变（纯对象写法）
- *
- * 不用 `new echarts.graphic.LinearGradient(...)` 是因为那会把 echarts 的
- * graphic 导出整块带进包里；ECharts 原生支持这种 {type:'linear', colorStops} 对象，
- * 效果完全一致，但少一个模块依赖。
+ * 原来这里还有一个 verticalGradient() 辅助函数，给柱状图和折线面积图做渐变填充。
+ * 渐变不承载任何信息，只是让画面「看起来丰富」，属于装饰性视觉；
+ * 两个图表都改成纯色之后，这个函数已无调用方，一并删除，避免留死代码。
  */
-export function verticalGradient(from, to) {
-  return {
-    type: 'linear',
-    x: 0,
-    y: 0,
-    x2: 0,
-    y2: 1,
-    colorStops: [
-      { offset: 0, color: from },
-      { offset: 1, color: to }
-    ]
-  }
-}
 
 export default echarts

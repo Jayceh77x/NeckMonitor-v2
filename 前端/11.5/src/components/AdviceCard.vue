@@ -6,6 +6,10 @@ import { formatDateCN } from '../utils/format'
  * 建议卡片 —— 文字 + 「有用 / 没用」反馈
  * 数据来源：GET /advice 的 data
  * 反馈接口：POST /advice/{id}/feedback  body { helpful: boolean, note?: string }
+ *
+ * 图标说明：原来标题前挂 💡、两个按钮挂 👍👎、成功提示挂 ✓。
+ * 三个 emoji 都在讲同一件事（「这是个建议」），属于典型的装饰性图标，
+ * 删掉之后靠文字层级本身就能说清楚，界面也安静很多。
  */
 const props = defineProps({
   advice: { type: Object, required: true },
@@ -31,6 +35,15 @@ const typeLabel = {
 const adviceTypeText = computed(
   () => typeLabel[props.advice.advice_type] || props.advice.advice_type || '姿态建议'
 )
+
+const evidenceText = computed(() => {
+  const ev = props.advice.evidence
+  if (!ev) return ''
+  const parts = []
+  if (ev.worst_hour != null) parts.push(`最差时段 ${ev.worst_hour} 点`)
+  if (ev.baseline_deviation_pct != null) parts.push(`偏离基线 ${ev.baseline_deviation_pct}%`)
+  return parts.join(' · ')
+})
 
 async function submit(helpful) {
   if (status.value === 'submitting' || status.value === 'done') return
@@ -64,67 +77,43 @@ function retry() {
 <template>
   <div class="advice-card">
     <div class="advice-head">
-      <span class="advice-icon" aria-hidden="true">💡</span>
       <span class="advice-type">{{ adviceTypeText }}</span>
-      <span class="advice-date">{{ formatDateCN(advice.issued_at) }}</span>
+      <span class="advice-date num">{{ formatDateCN(advice.issued_at) }}</span>
     </div>
 
     <p class="advice-content">{{ advice.content }}</p>
 
-    <!-- 证据：契约 advice.evidence -->
-    <div v-if="advice.evidence" class="advice-evidence">
-      <span v-if="advice.evidence.worst_hour != null" class="tag">
-        最差时段 {{ advice.evidence.worst_hour }} 点
-      </span>
-      <span v-if="advice.evidence.baseline_deviation_pct != null" class="tag">
-        偏离基线 {{ advice.evidence.baseline_deviation_pct }}%
-      </span>
-    </div>
+    <p v-if="evidenceText" class="advice-evidence">{{ evidenceText }}</p>
 
     <!-- 改善效果：effect_pct 为 null 表示评估窗口还没结束 -->
-    <div class="advice-effect">
+    <p class="advice-effect">
       <template v-if="advice.effect_pct != null">
         改善效果
-        <strong :class="advice.effect_pct >= 0 ? 'improved' : 'worsened'">
-          {{ advice.effect_pct >= 0 ? '+' : '' }}{{ advice.effect_pct }}%
+        <strong class="num" :class="advice.effect_pct >= 0 ? 'improved' : 'worsened'">
+          {{ advice.effect_pct >= 0 ? '+' : '−' }}{{ Math.abs(advice.effect_pct) }}%
         </strong>
       </template>
       <template v-else>
-        <span class="muted">效果评估中 · {{ advice.eval_window_days }} 天窗口结束后回填</span>
+        效果评估中 · {{ advice.eval_window_days }} 天窗口结束后回填
       </template>
-    </div>
+    </p>
 
     <!-- 反馈区 -->
     <div class="advice-feedback">
       <template v-if="status === 'done'">
-        <span class="feedback-done">
-          <span aria-hidden="true">✓</span>
-          已记录：{{ picked ? '有用' : '没用' }}，谢谢反馈
-        </span>
+        <span class="feedback-done">已记录：{{ picked ? '有用' : '没用' }}</span>
       </template>
 
       <template v-else-if="status === 'error'">
         <span class="feedback-error">{{ errorMsg }}</span>
-        <button class="btn btn-ghost" @click="retry">重试</button>
+        <button class="btn" @click="retry">重试</button>
       </template>
 
       <template v-else>
-        <span class="feedback-label">这条建议有用吗？</span>
-        <button
-          class="btn btn-good"
-          :disabled="status === 'submitting'"
-          @click="submit(true)"
-        >
-          <span aria-hidden="true">👍</span> 有用
-        </button>
-        <button
-          class="btn btn-bad"
-          :disabled="status === 'submitting'"
-          @click="submit(false)"
-        >
-          <span aria-hidden="true">👎</span> 没用
-        </button>
-        <span v-if="status === 'submitting'" class="submitting">提交中…</span>
+        <span class="feedback-label">这条建议有用吗</span>
+        <button class="btn" :disabled="status === 'submitting'" @click="submit(true)">有用</button>
+        <button class="btn" :disabled="status === 'submitting'" @click="submit(false)">没用</button>
+        <span v-if="status === 'submitting'" class="submitting">提交中</span>
       </template>
     </div>
 
@@ -134,7 +123,7 @@ function retry() {
       class="note-input"
       type="text"
       maxlength="255"
-      placeholder="补充说明（可选）"
+      placeholder="补充说明，可不填"
       aria-label="补充说明"
     />
   </div>
@@ -142,142 +131,128 @@ function retry() {
 
 <style scoped>
 .advice-card {
-  background: var(--surface-2);
-  border: 1px solid #334155;
-  border-radius: 12px;
-  padding: 16px;
+  padding-top: 12px;
 }
 .advice-head {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-.advice-icon {
-  font-size: 18px;
-  line-height: 1;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
 }
 .advice-type {
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--text);
-  font-size: 14px;
 }
 .advice-date {
   margin-left: auto;
-  font-size: 12px;
-  color: #64748b;
+  font-size: 11px;
+  color: var(--text-3);
   white-space: nowrap;
 }
+
 .advice-content {
-  color: #cbd5e1;
+  color: var(--text-2);
   line-height: 1.7;
-  font-size: 14px;
+  font-size: 13px;
+  margin: 0 0 10px;
+}
+
+/* 证据行：一行安静的小字，不做一排彩色标签 */
+.advice-evidence {
+  font-size: 11px;
+  color: var(--text-3);
   margin: 0 0 12px;
 }
-.advice-evidence {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-.tag {
-  background: #0f172a;
-  border: 1px solid #334155;
-  color: #94a3b8;
-  border-radius: 6px;
-  padding: 3px 8px;
-  font-size: 12px;
-}
+
 .advice-effect {
-  font-size: 13px;
-  color: #cbd5e1;
-  margin-bottom: 14px;
+  font-size: 12px;
+  color: var(--text-3);
+  margin: 0 0 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
 }
-/* 健康场景语义：改善=绿，恶化=红。原来的 .good 用红色 .bad 用绿色，
-   在颈椎健康语境里会让人误读成「红色=出问题」，此处纠正。 */
+/* 健康场景语义：改善=绿，恶化=红 */
 .improved {
-  color: #34d399;
+  color: var(--ok);
 }
 .worsened {
-  color: #f87171;
+  color: var(--risk);
 }
-.muted {
-  color: #64748b;
-}
+
 .advice-feedback {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  min-height: 44px;
+  min-height: 36px;
 }
 .feedback-label {
-  font-size: 13px;
-  color: var(--text-muted);
+  font-size: 12px;
+  color: var(--text-3);
 }
 .feedback-done {
-  font-size: 13px;
-  color: #34d399;
+  font-size: 12px;
+  color: var(--ok);
 }
 .feedback-error {
-  font-size: 13px;
-  color: #f87171;
+  font-size: 12px;
+  color: var(--risk);
 }
 .submitting {
-  font-size: 12px;
-  color: #64748b;
+  font-size: 11px;
+  color: var(--text-3);
 }
+
 .btn {
-  border: none;
+  background: transparent;
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
-  /* 44px 高是移动端可点区域下限，原 7px padding 只有约 30px，手指容易点空 */
+  color: var(--text-2);
+  /* 40px 是移动端可点区域下限 */
   min-height: 40px;
-  padding: 9px 16px;
-  font-size: 13px;
-  font-weight: 500;
+  padding: 8px 14px;
+  font-size: 12px;
   cursor: pointer;
-  transition: opacity 0.15s, transform 0.1s;
+  transition: color 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
   -webkit-tap-highlight-color: transparent;
 }
+.btn:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--text-3);
+}
 .btn:active:not(:disabled) {
-  transform: scale(0.97);
+  background: var(--surface-3);
 }
 .btn:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
 }
-.btn-good {
-  background: #059669;
-  color: #fff;
-}
-.btn-bad {
-  background: #475569;
-  color: #fff;
-}
-.btn-ghost {
-  background: transparent;
-  border: 1px solid #475569;
-  color: #cbd5e1;
-}
+
 .note-input {
   width: 100%;
   margin-top: 12px;
-  background: #0f172a;
-  border: 1px solid #334155;
+  background: var(--bg);
+  border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 10px;
+  padding: 8px 10px;
   color: var(--text);
   /* 必须 ≥16px：iOS Safari 对小于 16px 的输入框聚焦时会自动放大整个页面 */
   font-size: 16px;
   box-sizing: border-box;
+  transition: border-color 0.14s ease;
+}
+.note-input::placeholder {
+  color: var(--text-3);
 }
 .note-input:focus {
   outline: none;
-  border-color: var(--accent);
+  border-color: var(--text-3);
 }
 @media (min-width: 480px) {
   .note-input {
-    font-size: 14px;
+    font-size: 13px;
   }
 }
 </style>

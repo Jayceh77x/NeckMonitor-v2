@@ -1,20 +1,53 @@
 /* =========================================================
    全局样式
-   主题：深色（与 IDE 深色主题一致）
-   断点：>768px 桌面侧栏 / ≤768px 手机底部标签栏
+   主题：深色（夜间仪器感）
+   断点：>900px 桌面侧栏 + 两列 / ≤768px 手机底部标签栏
+
+   设计约束（来自 unslop 规范，逐条对应）：
+   1) 颜色只用一条中性阶梯 + 一个数据强调色，chrome 不铺彩色
+   2) 文字只三档角色：primary / secondary / muted
+   3) 间距一律 4px 网格，圆角 8/12/16 且内层 = 外层 − padding
+   4) 字重只用 400 / 500，600 仅给大数字
+   5) 数字统一等宽 + tabular-nums，保证纵向对齐
+   6) 不用渐变、发光、彩色阴影、循环动效
    ========================================================= */
 
 :root {
-  --bg: #0b1120;
-  --surface: #0f172a;
-  --surface-2: #1e293b;
-  --border: #1e293b;
-  --text: #e2e8f0;
-  --text-muted: #94a3b8;
-  --accent: #38bdf8;
-  --accent-strong: #2563eb;
-  --topbar-h: 52px;
-  --tabbar-h: 58px;
+  /* ---------- 中性阶梯 ----------
+     石墨底，朝「夜间值守的仪表」微偏冷，不用 Tailwind slate 那套蓝紫灰 */
+  --bg: #101317;
+  --surface: #16191e;
+  --surface-2: #1d2127;
+  --surface-3: #242830;
+  --line: #2b3037; /* 发丝线 */
+  --line-strong: #3a4049;
+
+  /* ---------- 三档文字角色 ---------- */
+  --text: #e7e9ec;
+  --text-2: #9aa1a9;
+  --text-3: #676e77;
+
+  /* ---------- 唯一的数据强调色 ----------
+     琥珀，取「仪表盘上的警示灯」。只出现在两处：
+     今日分布图里最差的那根柱、趋势图的基线参考线。
+     chrome（按钮 / 导航 / 边框）一律不用它。 */
+  --signal: #e0a94a;
+
+  /* ---------- 语义色（只承载含义，压低饱和度） ---------- */
+  --ok: #5b9e8a;
+  --watch: #a8a15c;
+  --warn: #c07a3c;
+  --risk: #bd5b56;
+
+  /* ---------- 字体 ---------- */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Roboto Mono', Menlo, Consolas, monospace;
+
+  /* ---------- 尺寸 ---------- */
+  --topbar-h: 56px;
+  --tabbar-h: 56px;
+  --sidebar-w: 240px;
 }
 
 * {
@@ -32,8 +65,9 @@ body {
   padding: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
-    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   /* 移动端点击不要出现灰色高亮块 */
   -webkit-tap-highlight-color: transparent;
@@ -47,6 +81,20 @@ button {
   font-family: inherit;
 }
 
+/* 所有数字统一等宽 + 等宽数字，纵向天然对齐 */
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* 可见的键盘焦点环（无障碍基线） */
+:where(button, input, a):focus-visible {
+  outline: 2px solid var(--text-2);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 /* ---------- 顶部栏 ---------- */
 .topbar {
   position: sticky;
@@ -56,53 +104,42 @@ button {
   align-items: center;
   gap: 12px;
   height: var(--topbar-h);
-  padding: 0 16px;
-  background: rgba(11, 17, 32, 0.88);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--border);
+  padding: 0 20px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   min-width: 0;
 }
 
+/* 品牌标记：扁平单色 glyph，无渐变、无底板 */
 .brand-mark {
   flex-shrink: 0;
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  background: linear-gradient(135deg, #38bdf8, #2563eb);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: var(--text-2);
 }
 
 .logo {
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 500;
   margin: 0;
-  color: #f1f5f9;
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+/* 赛事标识：安静文字，不做彩色 pill */
 .badge {
   margin-left: auto;
   flex-shrink: 0;
-  font-size: 11px;
-  color: var(--accent);
-  background: rgba(56, 189, 248, 0.1);
-  border: 1px solid rgba(56, 189, 248, 0.28);
-  border-radius: 6px;
-  padding: 3px 8px;
+  font-size: 12px;
+  color: var(--text-3);
   white-space: nowrap;
 }
 
@@ -114,33 +151,41 @@ button {
 
 /* ---------- 桌面侧边栏 ---------- */
 .sidebar {
-  width: 190px;
+  width: var(--sidebar-w);
   flex-shrink: 0;
-  padding: 14px 10px;
-  border-right: 1px solid var(--border);
-  background: var(--surface);
+  padding: 20px 12px;
+  border-right: 1px solid var(--line);
+  background: var(--bg);
   position: sticky;
   top: var(--topbar-h);
   align-self: flex-start;
   height: calc(100vh - var(--topbar-h));
 }
 
+/* 分组标签：句首大写、正常字距，不做 ALL CAPS 宽字距 */
+.nav-group {
+  font-size: 11px;
+  color: var(--text-3);
+  padding: 0 12px;
+  margin: 0 0 8px;
+}
+
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   width: 100%;
-  min-height: 42px;
-  padding: 10px 13px;
-  margin-bottom: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  margin-bottom: 2px;
   background: none;
   border: none;
-  border-radius: 9px;
-  color: var(--text-muted);
-  font-size: 14px;
+  border-radius: 8px;
+  color: var(--text-2);
+  font-size: 13px;
   cursor: pointer;
   text-align: left;
-  transition: background 0.15s, color 0.15s;
+  transition: background-color 0.14s ease, color 0.14s ease;
 }
 
 .nav-item:hover {
@@ -148,24 +193,73 @@ button {
   color: var(--text);
 }
 
+/* 选中态 = 一层很轻的表面差 + 左侧发丝线，不用饱和色块 */
 .nav-item.active {
-  background: var(--accent-strong);
-  color: #fff;
+  background: var(--surface-2);
+  color: var(--text);
+  position: relative;
 }
 
-.nav-emoji {
-  font-size: 15px;
-  line-height: 1;
+.nav-item.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--text);
+}
+
+.nav-icon {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  display: block;
 }
 
 /* ---------- 主内容 ---------- */
 .content {
   flex: 1;
   min-width: 0;
-  padding: 16px;
-  max-width: 860px;
+  padding: 20px 24px 40px;
+  max-width: 1440px;
   margin: 0 auto;
   width: 100%;
+}
+
+/* ---------- 卡片：全站唯一的面板语言 ---------- */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 2px;
+}
+
+.card-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+  margin: 0;
+}
+
+.card-sub {
+  font-size: 12px;
+  color: var(--text-3);
+  margin: 2px 0 12px;
+}
+
+.card-title + .card-sub {
+  margin-top: 2px;
 }
 
 /* ---------- 移动端底部标签栏（默认隐藏） ---------- */
@@ -190,9 +284,9 @@ button {
   }
 
   .content {
-    padding: 12px;
+    padding: 16px 16px 0;
     /* 给底部标签栏留出空间，避免最后一张卡片被挡住 */
-    padding-bottom: calc(var(--tabbar-h) + 16px + env(safe-area-inset-bottom));
+    padding-bottom: calc(var(--tabbar-h) + 20px + env(safe-area-inset-bottom));
   }
 
   .tabbar {
@@ -202,10 +296,8 @@ button {
     bottom: 0;
     z-index: 100;
     display: flex;
-    background: rgba(15, 23, 42, 0.96);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border-top: 1px solid var(--border);
+    background: var(--bg);
+    border-top: 1px solid var(--line);
     padding-bottom: env(safe-area-inset-bottom);
   }
 
@@ -216,36 +308,36 @@ button {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 3px;
+    gap: 4px;
     background: none;
     border: none;
-    color: #64748b;
+    color: var(--text-3);
     font-size: 11px;
     cursor: pointer;
-    transition: color 0.15s;
+    transition: color 0.14s ease;
     position: relative;
   }
 
   .tab-item.active {
-    color: var(--accent);
+    color: var(--text);
   }
 
   /* 选中态用顶部细线指示，比整块高亮更克制 */
   .tab-item.active::before {
     content: '';
     position: absolute;
-    top: 0;
+    top: -1px;
     left: 50%;
     transform: translateX(-50%);
-    width: 28px;
+    width: 24px;
     height: 2px;
-    border-radius: 0 0 2px 2px;
-    background: var(--accent);
+    background: var(--text);
   }
 
   .tab-icon {
-    font-size: 17px;
-    line-height: 1;
+    width: 18px;
+    height: 18px;
+    display: block;
   }
 
   .tab-label {
@@ -255,11 +347,11 @@ button {
 
 /* 极窄屏（如 iPhone SE 320px）进一步压缩留白
    ⚠️ 不能用 padding 简写：会连带覆盖掉上面为底部标签栏预留的 padding-bottom，
-      导致最后一张卡片被固定标签栏盖住（实测只剩 10px 间隙，标签栏高 58px）。 */
+      导致最后一张卡片被固定标签栏盖住。 */
 @media (max-width: 360px) {
   .content {
-    padding: 10px;
-    padding-bottom: calc(var(--tabbar-h) + 16px + env(safe-area-inset-bottom));
+    padding: 12px 12px 0;
+    padding-bottom: calc(var(--tabbar-h) + 20px + env(safe-area-inset-bottom));
   }
   .logo {
     font-size: 14px;

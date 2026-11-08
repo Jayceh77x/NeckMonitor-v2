@@ -2,20 +2,12 @@
   "code": 0,
   "msg": "ok",
   "data": {
-    "date": "2026-11-05",
+    "date": "2026-11-08",
     "bad_total_s": 4320,
     "session_cnt": 3,
     "worst_hour": 14,
     "risk_level": 2,
     "hourly": [
-      { "hour": 0, "bad_s": 0 },
-      { "hour": 1, "bad_s": 0 },
-      { "hour": 2, "bad_s": 0 },
-      { "hour": 3, "bad_s": 0 },
-      { "hour": 4, "bad_s": 0 },
-      { "hour": 5, "bad_s": 0 },
-      { "hour": 6, "bad_s": 0 },
-      { "hour": 7, "bad_s": 0 },
       { "hour": 8, "bad_s": 180 },
       { "hour": 9, "bad_s": 420 },
       { "hour": 10, "bad_s": 360 },
@@ -26,12 +18,7 @@
       { "hour": 15, "bad_s": 540 },
       { "hour": 16, "bad_s": 240 },
       { "hour": 17, "bad_s": 60 },
-      { "hour": 18, "bad_s": 60 },
-      { "hour": 19, "bad_s": 0 },
-      { "hour": 20, "bad_s": 0 },
-      { "hour": 21, "bad_s": 0 },
-      { "hour": 22, "bad_s": 0 },
-      { "hour": 23, "bad_s": 0 }
+      { "hour": 18, "bad_s": 60 }
     ]
   }
 }
