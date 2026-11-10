@@ -1,6 +1,8 @@
-# 华为 ICT 创新赛 · 接口契约（冻结版 v1.4）
+  5高投入# 华为 ICT 创新赛 · 接口契约（冻结版 v1.4.1）
 
 > 定稿：2026-11-02 ｜ **冻结日：2026-11-09（周一，W1 末）**
+>
+> **v1.4.1 变更（2026-11-10，A，示例自检）**：**只修示例数值，不改任何字段定义、类型、取值范围与校验规则**。①§1.3 示例 `ts` 由 `1730559600`（2024-11-02T15:00:00Z）改为 `1793629800`，与同示例的 `event_time=20261102T143000Z` 严格对齐；②§1.3 示例 `pitch` 由 `-320` 改为 `3200`——原值符号与 §1.4「低头为正、抬头为负」相反（该示例 `posture_class=2` 是重度低头），且量级与 `云端/simulate_data.py` 的 class 2（3400±200）不符；③§1.3 示例 `bad_duration_s` 由 `95` 改为 `45`——原值超过 §1.4「单条超过 60 时云端按 60 计」的节流上限，示例本身即不可达；④§7.2 `mock_device.py` 中同源的 `bad_duration_s: 95` / `pitch: -320` 一并改为 `45` / `3200`，避免同一文档两处互相矛盾。**B/C 无需改代码**（示例值不参与任何实现）。
 >
 > **v1.4 变更（2026-11-08，A，真栈自检后修订）**：①**时长口径落地**：`bad_total_s = Σ min(bad_duration_s, 60)`（仅 class 1/2），`total_s = Σ 会话时长`（同一 `session_id` 的 max(ts)−min(ts)，不足 60 s 按 60 计，class 3 事件不计入），`bad_ratio = bad_total_s / total_s`（详见 §3.2）；②`session_id`/`posture_class` 改为**条件必填**——`trigger=3`（每日基线）时可省略，其余 trigger 必填（§1.4）；③`posture_class=3`（非佩戴）**既不计不良时长也不计监测时长**，设备摘下时应上报一条 class 3 作为**会话结束标记**（§1.5）；④§4 表结构 DDL 全面对齐后端实现（`device_id` 主键、`bad_duration_s` 列、`trigger_type`、五表）；⑤§5 `sess:cur` 类型修正为 **Hash**；⑥单条 `bad_duration_s` 超过 60 时云端按 60 计（防重复累加）。
 >
@@ -73,11 +75,11 @@ $oc/devices/{device_id}/sys/properties/report
     {
       "service_id": "posture",
       "properties": {
-        "ts": 1730559600,
+        "ts": 1793629800,
         "session_id": "a1b2c3d4e5f6",
         "posture_class": 2,
-        "bad_duration_s": 95,
-        "pitch": -320,
+        "bad_duration_s": 45,
+        "pitch": 3200,
         "roll": 45,
         "motion_var": 180,
         "battery": 87,
@@ -521,7 +523,7 @@ cli.loop_start()
 
 payload = {"services": [{"service_id": "posture", "properties": {
     "ts": int(time.time()), "session_id": "mock00000001", "posture_class": 2,
-    "bad_duration_s": 95, "pitch": -320, "roll": 45, "motion_var": 180,
+    "bad_duration_s": 45, "pitch": 3200, "roll": 45, "motion_var": 180,
     "battery": 87, "fw_ver": "0.1.0", "trigger": 1, "ts_valid": 1},
     "event_time": time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())}]}
 
@@ -556,6 +558,7 @@ W3: C 接真 API
 | 2026-11-05 | v1.2 | ①`event` 改回 `report`；②`bad_duration_s` 明确为增量；③`advice` 补 feedback 三列；④`hourly` 明确 UTC+8；⑤补注忽略未知字段 | A（核对官方文档） | A/B/C |
 | 2026-11-06 | v1.3 | 查询参数 user_id→device_id（无登录体系）；明确响应字段以后端补齐为准 | A | A/B/C |
 | 2026-11-08 | v1.4 | ①时长口径冻结（§3.2：`bad_total_s=Σmin(bad_duration_s,60)`、`total_s=Σ会话时长`，class 3 不计）；②`session_id`/`posture_class` 条件必填（trigger=3 可省略）；③摘下报 class 3 作会话结束标记（§1.5）；④§4 DDL 对齐后端实现（五表、`device_id`、`trigger_type`）；⑤§5 `sess:cur` 修正为 Hash、`queue:events` 启动重放；⑥risk_level 阈值 0.15/0.30/0.50 写入契约；⑦**另含文档补齐**（§2.2 接收顺序、§3.7 群体视图、§1.4 字段语义、§5 键名与会话重置、§3 错误码表），**无行为变更，B/C 无需为此改代码** | A（真栈自检发现时长口径结构性缺陷） | A/B/C |
+| 2026-11-10 | v1.4.1 | **只修示例数值，字段定义零改动**：§1.3 示例 `ts` 1730559600→1793629800（与 `event_time` 对齐）、`pitch` −320→3200（符号与量级按 §1.4 低头为正）、`bad_duration_s` 95→45（不超 60 节流上限）；§7.2 `mock_device.py` 同源数值同步改。无行为变更，B/C 无需改代码 | A（示例自检） | A/B/C |
 
 ---
 
