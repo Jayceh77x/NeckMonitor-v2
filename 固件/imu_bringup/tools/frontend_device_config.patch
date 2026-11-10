@@ -1,0 +1,11 @@
+diff --git a/前端/11.5/src/api.js b/前端/11.5/src/api.js
+--- a/前端/11.5/src/api.js
++++ b/前端/11.5/src/api.js
+@@ -20,6 +20,6 @@
+
+ // 演示用的固定设备 ID。契约 v1.3 起报告类接口一律按 device_id 查询——本项目无登录体系，
+ // device_id 是唯一可用键，因此不再保留 DEMO_USER_ID。
+-export const DEMO_DEVICE_ID = '65a1b2c3d4e5f6a7b8c9d0e1_esp32c3'
++export const DEMO_DEVICE_ID = import.meta.env.VITE_DEVICE_ID || '65a1b2c3d4e5f6a7b8c9d0e1_esp32c3'
+
+ export const isMock = USE_MOCK

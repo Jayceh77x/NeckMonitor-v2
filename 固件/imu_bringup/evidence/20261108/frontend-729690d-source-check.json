@@ -1,0 +1,33 @@
+{
+  "checked_at_utc": "2026-11-08T15:06:37.057113+00:00",
+  "base_commit": "729690dd53b371b3a62da68ce0a290812774df73",
+  "tracked_frontend_files": 24,
+  "all_formal_files_match_base_git": true,
+  "all_source_files_match_prepare_hashes": true,
+  "source_files_sha256": {
+    "前端/11.5/.env.example": "59875156a61ddf84c9a0ac9d306fb561cc0b4b1b7621a0f65b1a34fe5ccb09e6",
+    "前端/11.5/README.md": "d124325ec55308a7ec343a1cef75e100da6175a382d5578a1355f63223e325f8",
+    "前端/11.5/index.html": "baa73f61d15d8dba326928b79a7fb1653c1ba6f3185537c5d0b6eceed9af4cd5",
+    "前端/11.5/package-lock.json": "2e1a9818efb679a74750ffe8bbabd6b6ef14954efc5e5a0b2a636446d6b462a7",
+    "前端/11.5/package.json": "1492b8e556c0ccce7321cec51ff23dad843ae8622be64c2dc43eac32d03f174e",
+    "前端/11.5/public/favicon.svg": "c722aa25d682b748f926edb5c439ca831c1bdcc397bbd9b1b9fdf3456e9c5694",
+    "前端/11.5/public/mock/advice.json": "c4d306cf3c4626e75380c3ef35c235295e27f7b55a8dba8a10356bef1741991a",
+    "前端/11.5/public/mock/device-status.json": "c3a052d8e88b2b6f7d003814b9126ac755d3178a532c6bb8f25b51dc4837a798",
+    "前端/11.5/public/mock/group-overview.json": "0861827e6e49b16fd88eb6949ec63cdcfb6d4d9703d3fea6592a0438e6f1caa6",
+    "前端/11.5/public/mock/report-daily.json": "09cf6023271778e2596429ad1ef66d09aab97aebbe0d052cad1246a6c7284aab",
+    "前端/11.5/public/mock/report-trend.json": "74a52473455f6bd1e1b228b21c73dc8354ffe7c4fc531deb3c31c140c4e8ef1c",
+    "前端/11.5/src/App.vue": "d09fb708575d6f5dd78044be23a54eaa223b84859d8d64a18370dbe2c1c76e12",
+    "前端/11.5/src/api.js": "232367e6220e7b6aeb937d5dab4602a8d99594d1c3bab21a7af23674af415e06",
+    "前端/11.5/src/components/AdviceCard.vue": "c11fe6bbac5e9ce8b24e4bc64ed27466d04bde111cea56f30dbfedd6c03eb1d4",
+    "前端/11.5/src/components/DeviceStatusCard.vue": "f3476d701eb14e11624102ad8af3c31fc76ee56d37339810f1db25b06385d302",
+    "前端/11.5/src/components/GroupView.vue": "295fae8cb9f98d7f13aafa5919f68273eb7e045eae33e8a08c5095133575272f",
+    "前端/11.5/src/components/HourlyBarChart.vue": "4bf4efe87456a7be8dd990ad2ef4eaa819ac77c6e9ed7a1f54f31019c1d07854",
+    "前端/11.5/src/components/PersonalView.vue": "6424d9ced49b3d3bf5e2e495a863af9228008b3905255a9c689629cdd21aad30",
+    "前端/11.5/src/components/TrendLineChart.vue": "596d8c7c9b84e76de09b2a864cac47af299a5a9913c21817c753571dcb247db1",
+    "前端/11.5/src/echarts.js": "1e3f4c5287d7abe58003627e49a164891c9587e4844533616689329c2003f580",
+    "前端/11.5/src/main.js": "a95e1fa692b69edc3c9bb1d4a684f6fbe30617d56bc1f4ad221394cafa92ac23",
+    "前端/11.5/src/style.css": "53b2fa331bf0bfde896bea80d5343bb51f376aa8f8f1d55a2f439c8e02cd0ecf",
+    "前端/11.5/src/utils/format.js": "a0aa397ca881d55a0e7d623774f7efaedd7a01c32c23d35d0c7bb740a0233f9b",
+    "前端/11.5/vite.config.js": "c692e20b4d342c0336ea8e923d18016915ae36ff024ae9b1e33c1f157dbcd8c8"
+  }
+}

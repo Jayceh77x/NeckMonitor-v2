@@ -1,0 +1,22 @@
+{
+  "format": "SHA-256 of Git blob bytes; text uses LF newlines",
+  "files": {
+    "README.md": "4c0134ccc8f0c844cefe1f2e09b42fd40f81f3bdcb11db6dffcc0fe299636359",
+    "capture-synthetic-check.json": "9aef6fa53697c0b43a562910150f3d564e4680fba43803391597cef77f01747c",
+    "frontend-729690d-desktop.png": "27f9d500261fb1eac42e2b0f608ec23ee0667b37e11097d9403fe82042d2e7f3",
+    "frontend-729690d-live-check.json": "92aff3bc617fba07163fe2a41b9fce1dcdb00cc344f5458d25245dc612567089",
+    "frontend-729690d-mobile.png": "7fd543c2f7175896519f85564eb4d188b01d8df178ddd0c88db909d1d67d46d1",
+    "frontend-729690d-source-check.json": "31b4640aab27c043af265f27fe7dfa851faecf23e35ba322a25b60653ad87bd1",
+    "frontend-browser-check.json": "6bbd2cc32e64c41c8fd84c22c3c2af02ffb1b55b65ea7712b2eba9cb82b6f223",
+    "iotda-shadow-validation.json": "fb85e22cb66c230d6cf22a0ab1a64e7b837e33f48cbd842ce534871a4b06129d",
+    "iotda-telemetry-summary.json": "56f560c833a1d6d9be192f2b6965e74435a603cee864df37dd9964a4532dc3e6",
+    "live-desktop.png": "2d0157c126f84b2e91ffb666634f0969b6e81cadb5d73a9ab45dbd05778eaded",
+    "live-final-status.json": "ca0e26c0787314f1aae868040fdfa2218b75f6b988c5711d146392d2f126a2fe",
+    "live-first-insert.json": "cc0972635c3316af50211a4f38703f50e651756a1aa19b69fb30722e6a6b1af1",
+    "live-mobile.png": "8252bf79e9bfd4a9820714240747a04c20c4e522111fff12416e15f465bb9e03",
+    "live-pipeline-browser-check.json": "005fca2018aa1843544fec1b80db49f3272b20b261b83daaa3bc69b726e459cf",
+    "live-restart-stale-check.json": "3f4686909a973b2fd9754b196914a9afb052707787a9335f8dbf63f37f421ec3",
+    "publish-verification.json": "c3aa25f6bed7c02831ec4bcacbfd66fd074ef63e897b235f93ca55b8b5e8671b",
+    "saved-report-replay.json": "b117818bcbfeaf9cbb8216ef071b3850d5afcdbf3f33cede967f365cdcba306d"
+  }
+}

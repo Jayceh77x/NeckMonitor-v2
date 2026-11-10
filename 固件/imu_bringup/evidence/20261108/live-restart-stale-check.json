@@ -1,0 +1,11 @@
+{
+  "passed": true,
+  "checks": {
+    "stopped_bridge_clears_old_angles": true,
+    "teammate_page_survives": true,
+    "restart_restores_fresh_angles": true,
+    "healthy_api": true
+  },
+  "before_pitch": "4.27°",
+  "after_pitch": "4.27°"
+}

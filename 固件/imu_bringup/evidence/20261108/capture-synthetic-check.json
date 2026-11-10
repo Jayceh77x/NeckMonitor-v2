@@ -1,0 +1,21 @@
+{
+  "passed": 16,
+  "checks": [
+    "CLI --analyze complete matching shadow and all 11 fields/event_time; sample/PUBACK statistics",
+    "Response request_id without preceding request rejects shadow",
+    "Missing request evidence rejects shadow",
+    "object_device_id differing from response topic rejects shadow",
+    "Changed property rejects shadow",
+    "Changed event_time rejects shadow",
+    "Every missing contract property rejects shadow",
+    "Missing intermediate chunk rejects response",
+    "Non-contiguous offset rejects response",
+    "Invalid base64 rejects response",
+    "Shadow evidence and PUBACK evidence remain independent",
+    "PUBACK alone never counts as shadow/business success",
+    "JSON null cannot count as valid shadow data",
+    "REPORT_JSON alone does not count as queued publication",
+    "Multiple topics are reconstructed and compared independently",
+    "Mocked serial --sync sends exactly one s-newline after fragmented WINDOW READY; no hardware accessed"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+    "folders": [{ "path": "." }],
+    "settings": {
+        "idf.eimIdfJsonPath": "D:\\Espressif\\tools\\eim_idf.json",
+        "idf.currentSetup": "D:\\Espressif\\v6.1\\esp-idf",
+        "idf.buildPath": "D:\\Espressif\\builds\\neckmonitor-imu",
+        "idf.cmakeCompilerArgs": [
+            "-G", "Ninja", "-DPYTHON_DEPS_CHECKED=1", "-DESP_PLATFORM=1",
+            "-DCCACHE_ENABLE=0"
+        ],
+        "idf.openOcdConfigs": ["board/esp32c3-builtin.cfg"],
+        "C_Cpp.default.compileCommands": "D:/Espressif/builds/neckmonitor-imu/compile_commands.json"
+    }
+}

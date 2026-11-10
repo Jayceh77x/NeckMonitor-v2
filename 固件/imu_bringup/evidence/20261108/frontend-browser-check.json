@@ -1,0 +1,2581 @@
+{
+  "passed": true,
+  "checked_at_utc": "2026-11-08T09:33:44.756Z",
+  "frontend_url": "http://127.0.0.1:5173",
+  "api_origin": "http://127.0.0.1:8080",
+  "device_id": "neck-001",
+  "scope": "Real browser rendering of local REST responses from historical device-report replay",
+  "risk_semantics_accepted": false,
+  "limitations": [
+    "Historical class=3 bench data does not validate posture classification or risk statistics.",
+    "Does not verify live device-to-backend forwarding or Redis online state.",
+    "Feedback submission and the undefined group overview are not exercised.",
+    "A zero daily duration is expected for non-wear data; it is not a risk-accuracy result."
+  ],
+  "checks": [
+    {
+      "name": "desktop: four main cards rendered",
+      "passed": true,
+      "details": [
+        "今日姿态分布",
+        "14 天趋势\n保持稳定",
+        "当前建议",
+        "设备状态"
+      ]
+    },
+    {
+      "name": "desktop: historical replay notice visible",
+      "passed": true,
+      "details": [
+        {
+          "text": "面包板联调 · 历史真机数据回放 · 非佩戴测试；风险等级、佩戴次数和建议暂不作验收。",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "desktop: no mock badge or module error",
+      "passed": true,
+      "details": {
+        "mock": null,
+        "partial": null,
+        "global": null
+      }
+    },
+    {
+      "name": "desktop: actual device and firmware rendered",
+      "passed": true,
+      "details": {
+        "device": "neck-001",
+        "firmware": "v0.2.0-bench"
+      }
+    },
+    {
+      "name": "desktop: battery is unmeasured",
+      "passed": true,
+      "details": {
+        "battery": "未测量",
+        "progressbars": 0
+      }
+    },
+    {
+      "name": "desktop: offline state is rendered",
+      "passed": true,
+      "details": "离线"
+    },
+    {
+      "name": "desktop: no horizontal overflow",
+      "passed": true,
+      "details": {
+        "inner_width": 1440,
+        "scroll_width": 1440,
+        "body_scroll_width": 1440
+      }
+    },
+    {
+      "name": "mobile: four main cards rendered",
+      "passed": true,
+      "details": [
+        "今日姿态分布",
+        "14 天趋势\n保持稳定",
+        "当前建议",
+        "设备状态"
+      ]
+    },
+    {
+      "name": "mobile: historical replay notice visible",
+      "passed": true,
+      "details": [
+        {
+          "text": "面包板联调 · 历史真机数据回放 · 非佩戴测试；风险等级、佩戴次数和建议暂不作验收。",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "mobile: no mock badge or module error",
+      "passed": true,
+      "details": {
+        "mock": null,
+        "partial": null,
+        "global": null
+      }
+    },
+    {
+      "name": "mobile: actual device and firmware rendered",
+      "passed": true,
+      "details": {
+        "device": "neck-001",
+        "firmware": "v0.2.0-bench"
+      }
+    },
+    {
+      "name": "mobile: battery is unmeasured",
+      "passed": true,
+      "details": {
+        "battery": "未测量",
+        "progressbars": 0
+      }
+    },
+    {
+      "name": "mobile: offline state is rendered",
+      "passed": true,
+      "details": "离线"
+    },
+    {
+      "name": "mobile: no horizontal overflow",
+      "passed": true,
+      "details": {
+        "inner_width": 390,
+        "scroll_width": 390,
+        "body_scroll_width": 390
+      }
+    },
+    {
+      "name": "mobile: 今日姿态分布 can be reached",
+      "passed": true
+    },
+    {
+      "name": "mobile: 14 天趋势 can be reached",
+      "passed": true
+    },
+    {
+      "name": "mobile: 当前建议 can be reached",
+      "passed": true
+    },
+    {
+      "name": "mobile: 设备状态 can be reached",
+      "passed": true
+    },
+    {
+      "name": "desktop: all four REST endpoints requested",
+      "passed": true,
+      "details": [
+        "http://127.0.0.1:8080/api/v1/report/daily?device_id=neck-001",
+        "http://127.0.0.1:8080/api/v1/report/trend?device_id=neck-001&days=14",
+        "http://127.0.0.1:8080/api/v1/advice?device_id=neck-001",
+        "http://127.0.0.1:8080/api/v1/device/neck-001/status"
+      ]
+    },
+    {
+      "name": "mobile: all four REST endpoints requested",
+      "passed": true,
+      "details": [
+        "http://127.0.0.1:8080/api/v1/report/daily?device_id=neck-001",
+        "http://127.0.0.1:8080/api/v1/report/trend?device_id=neck-001&days=14",
+        "http://127.0.0.1:8080/api/v1/advice?device_id=neck-001",
+        "http://127.0.0.1:8080/api/v1/device/neck-001/status"
+      ]
+    },
+    {
+      "name": "desktop: valid daily request",
+      "passed": true,
+      "details": "http://127.0.0.1:8080/api/v1/report/daily?device_id=neck-001"
+    },
+    {
+      "name": "desktop: daily response succeeds",
+      "passed": true,
+      "details": {
+        "http_status": 200,
+        "body": {
+          "code": 0,
+          "msg": "ok",
+          "data": {
+            "device_id": "neck-001",
+            "date": "2026-11-08",
+            "total_s": 60,
+            "bad_s": 0,
+            "bad_ratio": 0,
+            "avg_pitch": 0,
+            "avg_roll": 0,
+            "hourly": [
+              {
+                "hour": 0,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 1,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 2,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 3,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 4,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 5,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 6,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 7,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 8,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 9,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 10,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 11,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 12,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 13,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 14,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 15,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 16,
+                "total_s": 60,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 17,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 18,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 19,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 20,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 21,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 22,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 23,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              }
+            ],
+            "event_count": 0,
+            "bad_total_s": 0,
+            "session_cnt": 1,
+            "worst_hour": null,
+            "risk_level": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "desktop: daily response device matches",
+      "passed": true,
+      "details": "neck-001"
+    },
+    {
+      "name": "desktop: valid trend request",
+      "passed": true,
+      "details": "http://127.0.0.1:8080/api/v1/report/trend?device_id=neck-001&days=14"
+    },
+    {
+      "name": "desktop: trend response succeeds",
+      "passed": true,
+      "details": {
+        "http_status": 200,
+        "body": {
+          "code": 0,
+          "msg": "ok",
+          "data": {
+            "device_id": "neck-001",
+            "days": 14,
+            "points": [
+              {
+                "date": "2026-10-26",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-10-27",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-10-28",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-10-29",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-10-30",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-10-31",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-01",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-02",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-03",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-04",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-05",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-06",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-07",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-08",
+                "total_s": 60,
+                "bad_s": 0,
+                "bad_ratio": 0
+              }
+            ],
+            "series": [
+              {
+                "date": "2026-10-26",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-10-27",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-10-28",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-10-29",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-10-30",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-10-31",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-01",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-02",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-03",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-04",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-05",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-06",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-07",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-08",
+                "bad_total_s": 0,
+                "risk_level": 0
+              }
+            ],
+            "baseline": {
+              "bad_total_s_mean": 0,
+              "bad_total_s_std": 0
+            },
+            "trend": "stable"
+          }
+        }
+      }
+    },
+    {
+      "name": "desktop: trend response device matches",
+      "passed": true,
+      "details": "neck-001"
+    },
+    {
+      "name": "desktop: valid advice request",
+      "passed": true,
+      "details": "http://127.0.0.1:8080/api/v1/advice?device_id=neck-001"
+    },
+    {
+      "name": "desktop: advice response succeeds",
+      "passed": true,
+      "details": {
+        "http_status": 200,
+        "body": {
+          "code": 0,
+          "msg": "ok",
+          "data": {
+            "id": 1,
+            "device_id": "neck-001",
+            "advice_text": "今日不良姿态占比仅 0%，保持得很好，请继续保持科学用颈习惯。",
+            "level": 0,
+            "effect_pct": null,
+            "created_at": "2026-11-08T09:27:41.409390",
+            "feedback_helpful": null,
+            "feedback_note": null,
+            "feedback_at": null,
+            "advice_id": 1,
+            "issued_at": "2026-11-08T17:27:41+08:00",
+            "advice_type": "posture_reminder",
+            "content": "今日不良姿态占比仅 0%，保持得很好，请继续保持科学用颈习惯。",
+            "evidence": {
+              "worst_hour": null,
+              "baseline_deviation_pct": 0
+            },
+            "eval_window_days": 7
+          }
+        }
+      }
+    },
+    {
+      "name": "desktop: advice response device matches",
+      "passed": true,
+      "details": "neck-001"
+    },
+    {
+      "name": "desktop: valid device request",
+      "passed": true,
+      "details": "http://127.0.0.1:8080/api/v1/device/neck-001/status"
+    },
+    {
+      "name": "desktop: device response succeeds",
+      "passed": true,
+      "details": {
+        "http_status": 200,
+        "body": {
+          "code": 0,
+          "msg": "ok",
+          "data": {
+            "device_id": "neck-001",
+            "online": false,
+            "last_seen_at": "2026-11-08T09:15:46.031189",
+            "last_seen": "2026-11-08T17:15:46+08:00",
+            "fw_ver": "0.2.0-bench",
+            "battery": 255,
+            "latest_posture_class": 3,
+            "latest_ts": 1794128094,
+            "session": null
+          }
+        }
+      }
+    },
+    {
+      "name": "desktop: device response matches replay",
+      "passed": true,
+      "details": {
+        "device_id": "neck-001",
+        "online": false,
+        "last_seen_at": "2026-11-08T09:15:46.031189",
+        "last_seen": "2026-11-08T17:15:46+08:00",
+        "fw_ver": "0.2.0-bench",
+        "battery": 255,
+        "latest_posture_class": 3,
+        "latest_ts": 1794128094,
+        "session": null
+      }
+    },
+    {
+      "name": "mobile: valid daily request",
+      "passed": true,
+      "details": "http://127.0.0.1:8080/api/v1/report/daily?device_id=neck-001"
+    },
+    {
+      "name": "mobile: daily response succeeds",
+      "passed": true,
+      "details": {
+        "http_status": 200,
+        "body": {
+          "code": 0,
+          "msg": "ok",
+          "data": {
+            "device_id": "neck-001",
+            "date": "2026-11-08",
+            "total_s": 60,
+            "bad_s": 0,
+            "bad_ratio": 0,
+            "avg_pitch": 0,
+            "avg_roll": 0,
+            "hourly": [
+              {
+                "hour": 0,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 1,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 2,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 3,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 4,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 5,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 6,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 7,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 8,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 9,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 10,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 11,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 12,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 13,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 14,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 15,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 16,
+                "total_s": 60,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 17,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 18,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 19,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 20,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 21,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 22,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 23,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              }
+            ],
+            "event_count": 0,
+            "bad_total_s": 0,
+            "session_cnt": 1,
+            "worst_hour": null,
+            "risk_level": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "mobile: daily response device matches",
+      "passed": true,
+      "details": "neck-001"
+    },
+    {
+      "name": "mobile: valid trend request",
+      "passed": true,
+      "details": "http://127.0.0.1:8080/api/v1/report/trend?device_id=neck-001&days=14"
+    },
+    {
+      "name": "mobile: trend response succeeds",
+      "passed": true,
+      "details": {
+        "http_status": 200,
+        "body": {
+          "code": 0,
+          "msg": "ok",
+          "data": {
+            "device_id": "neck-001",
+            "days": 14,
+            "points": [
+              {
+                "date": "2026-10-26",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-10-27",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-10-28",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-10-29",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-10-30",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-10-31",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-01",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-02",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-03",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-04",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-05",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-06",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-07",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-08",
+                "total_s": 60,
+                "bad_s": 0,
+                "bad_ratio": 0
+              }
+            ],
+            "series": [
+              {
+                "date": "2026-10-26",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-10-27",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-10-28",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-10-29",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-10-30",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-10-31",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-01",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-02",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-03",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-04",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-05",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-06",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-07",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-08",
+                "bad_total_s": 0,
+                "risk_level": 0
+              }
+            ],
+            "baseline": {
+              "bad_total_s_mean": 0,
+              "bad_total_s_std": 0
+            },
+            "trend": "stable"
+          }
+        }
+      }
+    },
+    {
+      "name": "mobile: trend response device matches",
+      "passed": true,
+      "details": "neck-001"
+    },
+    {
+      "name": "mobile: valid advice request",
+      "passed": true,
+      "details": "http://127.0.0.1:8080/api/v1/advice?device_id=neck-001"
+    },
+    {
+      "name": "mobile: advice response succeeds",
+      "passed": true,
+      "details": {
+        "http_status": 200,
+        "body": {
+          "code": 0,
+          "msg": "ok",
+          "data": {
+            "id": 1,
+            "device_id": "neck-001",
+            "advice_text": "今日不良姿态占比仅 0%，保持得很好，请继续保持科学用颈习惯。",
+            "level": 0,
+            "effect_pct": null,
+            "created_at": "2026-11-08T09:27:41.409390",
+            "feedback_helpful": null,
+            "feedback_note": null,
+            "feedback_at": null,
+            "advice_id": 1,
+            "issued_at": "2026-11-08T17:27:41+08:00",
+            "advice_type": "posture_reminder",
+            "content": "今日不良姿态占比仅 0%，保持得很好，请继续保持科学用颈习惯。",
+            "evidence": {
+              "worst_hour": null,
+              "baseline_deviation_pct": 0
+            },
+            "eval_window_days": 7
+          }
+        }
+      }
+    },
+    {
+      "name": "mobile: advice response device matches",
+      "passed": true,
+      "details": "neck-001"
+    },
+    {
+      "name": "mobile: valid device request",
+      "passed": true,
+      "details": "http://127.0.0.1:8080/api/v1/device/neck-001/status"
+    },
+    {
+      "name": "mobile: device response succeeds",
+      "passed": true,
+      "details": {
+        "http_status": 200,
+        "body": {
+          "code": 0,
+          "msg": "ok",
+          "data": {
+            "device_id": "neck-001",
+            "online": false,
+            "last_seen_at": "2026-11-08T09:15:46.031189",
+            "last_seen": "2026-11-08T17:15:46+08:00",
+            "fw_ver": "0.2.0-bench",
+            "battery": 255,
+            "latest_posture_class": 3,
+            "latest_ts": 1794128094,
+            "session": null
+          }
+        }
+      }
+    },
+    {
+      "name": "mobile: device response matches replay",
+      "passed": true,
+      "details": {
+        "device_id": "neck-001",
+        "online": false,
+        "last_seen_at": "2026-11-08T09:15:46.031189",
+        "last_seen": "2026-11-08T17:15:46+08:00",
+        "fw_ver": "0.2.0-bench",
+        "battery": 255,
+        "latest_posture_class": 3,
+        "latest_ts": 1794128094,
+        "session": null
+      }
+    },
+    {
+      "name": "No mock data requested",
+      "passed": true
+    },
+    {
+      "name": "No old demonstration device requested",
+      "passed": true
+    },
+    {
+      "name": "No browser console errors",
+      "passed": true,
+      "details": []
+    },
+    {
+      "name": "No uncaught browser errors",
+      "passed": true,
+      "details": []
+    },
+    {
+      "name": "No failed network requests",
+      "passed": true,
+      "details": []
+    }
+  ],
+  "errors": [],
+  "requests": [
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/",
+      "resource_type": "document"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@vite/client",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/main.js",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@fs/D:/Espressif/local-integration/neckmonitor/cache/vite/deps/vue.js?v=2ef0666d",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/App.vue",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/style.css",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/node_modules/vite/dist/client/env.mjs",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/components/PersonalView.vue",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@id/__x00__plugin-vue:export-helper",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/api.js",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/components/HourlyBarChart.vue",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/components/TrendLineChart.vue",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/components/AdviceCard.vue",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/components/DeviceStatusCard.vue",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/utils/format.js",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/components/PersonalView.vue?vue&type=style&index=0&scoped=92bff788&lang.css",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/echarts.js",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/components/HourlyBarChart.vue?vue&type=style&index=0&scoped=8161298b&lang.css",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/components/TrendLineChart.vue?vue&type=style&index=0&scoped=38be6ac9&lang.css",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/components/AdviceCard.vue?vue&type=style&index=0&scoped=2ebbbab4&lang.css",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/components/DeviceStatusCard.vue?vue&type=style&index=0&scoped=6e0c2c89&lang.css",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@fs/D:/Espressif/local-integration/neckmonitor/cache/vite/deps/echarts_core.js?v=a6caf0ec",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@fs/D:/Espressif/local-integration/neckmonitor/cache/vite/deps/echarts_charts.js?v=c9a99d5b",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@fs/D:/Espressif/local-integration/neckmonitor/cache/vite/deps/echarts_components.js?v=e69b3370",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@fs/D:/Espressif/local-integration/neckmonitor/cache/vite/deps/echarts_renderers.js?v=9227f575",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@fs/D:/Espressif/local-integration/neckmonitor/cache/vite/deps/chunk-RYQOBXH3.js?v=e0efd51d",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@fs/D:/Espressif/local-integration/neckmonitor/cache/vite/deps/chunk-3VETA6OQ.js?v=e0efd51d",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@fs/D:/Espressif/local-integration/neckmonitor/cache/vite/deps/chunk-DNDA5RCD.js?v=e0efd51d",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@fs/D:/Espressif/local-integration/neckmonitor/cache/vite/deps/chunk-PZ5AY32C.js?v=e0efd51d",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@fs/D:/Espressif/local-integration/neckmonitor/cache/vite/deps/chunk-GY3GWUQZ.js?v=e0efd51d",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:8080/api/v1/report/daily?device_id=neck-001",
+      "resource_type": "fetch"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:8080/api/v1/report/trend?device_id=neck-001&days=14",
+      "resource_type": "fetch"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:8080/api/v1/advice?device_id=neck-001",
+      "resource_type": "fetch"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:8080/api/v1/device/neck-001/status",
+      "resource_type": "fetch"
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/favicon.svg",
+      "resource_type": "other"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/",
+      "resource_type": "document"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@vite/client",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/main.js",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@fs/D:/Espressif/local-integration/neckmonitor/cache/vite/deps/vue.js?v=2ef0666d",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/App.vue",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/style.css",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/node_modules/vite/dist/client/env.mjs",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/components/PersonalView.vue",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@id/__x00__plugin-vue:export-helper",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/api.js",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/components/HourlyBarChart.vue",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/components/TrendLineChart.vue",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/components/AdviceCard.vue",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/components/DeviceStatusCard.vue",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/utils/format.js",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/components/PersonalView.vue?vue&type=style&index=0&scoped=92bff788&lang.css",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@fs/D:/Espressif/local-integration/neckmonitor/cache/vite/deps/chunk-PZ5AY32C.js?v=e0efd51d",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/components/AdviceCard.vue?vue&type=style&index=0&scoped=2ebbbab4&lang.css",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/components/DeviceStatusCard.vue?vue&type=style&index=0&scoped=6e0c2c89&lang.css",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/echarts.js",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/components/HourlyBarChart.vue?vue&type=style&index=0&scoped=8161298b&lang.css",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/src/components/TrendLineChart.vue?vue&type=style&index=0&scoped=38be6ac9&lang.css",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@fs/D:/Espressif/local-integration/neckmonitor/cache/vite/deps/echarts_core.js?v=a6caf0ec",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@fs/D:/Espressif/local-integration/neckmonitor/cache/vite/deps/echarts_charts.js?v=c9a99d5b",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@fs/D:/Espressif/local-integration/neckmonitor/cache/vite/deps/echarts_components.js?v=e69b3370",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@fs/D:/Espressif/local-integration/neckmonitor/cache/vite/deps/echarts_renderers.js?v=9227f575",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@fs/D:/Espressif/local-integration/neckmonitor/cache/vite/deps/chunk-RYQOBXH3.js?v=e0efd51d",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@fs/D:/Espressif/local-integration/neckmonitor/cache/vite/deps/chunk-3VETA6OQ.js?v=e0efd51d",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@fs/D:/Espressif/local-integration/neckmonitor/cache/vite/deps/chunk-DNDA5RCD.js?v=e0efd51d",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/@fs/D:/Espressif/local-integration/neckmonitor/cache/vite/deps/chunk-GY3GWUQZ.js?v=e0efd51d",
+      "resource_type": "script"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:8080/api/v1/report/daily?device_id=neck-001",
+      "resource_type": "fetch"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:8080/api/v1/report/trend?device_id=neck-001&days=14",
+      "resource_type": "fetch"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:8080/api/v1/advice?device_id=neck-001",
+      "resource_type": "fetch"
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:8080/api/v1/device/neck-001/status",
+      "resource_type": "fetch"
+    }
+  ],
+  "api_exchanges": [
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:8080/api/v1/report/daily?device_id=neck-001",
+      "resource_type": "fetch",
+      "endpoint": "daily",
+      "request_body": null,
+      "response": {
+        "http_status": 200,
+        "body": {
+          "code": 0,
+          "msg": "ok",
+          "data": {
+            "device_id": "neck-001",
+            "date": "2026-11-08",
+            "total_s": 60,
+            "bad_s": 0,
+            "bad_ratio": 0,
+            "avg_pitch": 0,
+            "avg_roll": 0,
+            "hourly": [
+              {
+                "hour": 0,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 1,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 2,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 3,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 4,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 5,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 6,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 7,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 8,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 9,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 10,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 11,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 12,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 13,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 14,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 15,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 16,
+                "total_s": 60,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 17,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 18,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 19,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 20,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 21,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 22,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 23,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              }
+            ],
+            "event_count": 0,
+            "bad_total_s": 0,
+            "session_cnt": 1,
+            "worst_hour": null,
+            "risk_level": 0
+          }
+        }
+      }
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:8080/api/v1/report/trend?device_id=neck-001&days=14",
+      "resource_type": "fetch",
+      "endpoint": "trend",
+      "request_body": null,
+      "response": {
+        "http_status": 200,
+        "body": {
+          "code": 0,
+          "msg": "ok",
+          "data": {
+            "device_id": "neck-001",
+            "days": 14,
+            "points": [
+              {
+                "date": "2026-10-26",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-10-27",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-10-28",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-10-29",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-10-30",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-10-31",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-01",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-02",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-03",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-04",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-05",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-06",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-07",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-08",
+                "total_s": 60,
+                "bad_s": 0,
+                "bad_ratio": 0
+              }
+            ],
+            "series": [
+              {
+                "date": "2026-10-26",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-10-27",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-10-28",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-10-29",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-10-30",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-10-31",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-01",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-02",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-03",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-04",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-05",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-06",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-07",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-08",
+                "bad_total_s": 0,
+                "risk_level": 0
+              }
+            ],
+            "baseline": {
+              "bad_total_s_mean": 0,
+              "bad_total_s_std": 0
+            },
+            "trend": "stable"
+          }
+        }
+      }
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:8080/api/v1/advice?device_id=neck-001",
+      "resource_type": "fetch",
+      "endpoint": "advice",
+      "request_body": null,
+      "response": {
+        "http_status": 200,
+        "body": {
+          "code": 0,
+          "msg": "ok",
+          "data": {
+            "id": 1,
+            "device_id": "neck-001",
+            "advice_text": "今日不良姿态占比仅 0%，保持得很好，请继续保持科学用颈习惯。",
+            "level": 0,
+            "effect_pct": null,
+            "created_at": "2026-11-08T09:27:41.409390",
+            "feedback_helpful": null,
+            "feedback_note": null,
+            "feedback_at": null,
+            "advice_id": 1,
+            "issued_at": "2026-11-08T17:27:41+08:00",
+            "advice_type": "posture_reminder",
+            "content": "今日不良姿态占比仅 0%，保持得很好，请继续保持科学用颈习惯。",
+            "evidence": {
+              "worst_hour": null,
+              "baseline_deviation_pct": 0
+            },
+            "eval_window_days": 7
+          }
+        }
+      }
+    },
+    {
+      "viewport": "desktop",
+      "method": "GET",
+      "url": "http://127.0.0.1:8080/api/v1/device/neck-001/status",
+      "resource_type": "fetch",
+      "endpoint": "device",
+      "request_body": null,
+      "response": {
+        "http_status": 200,
+        "body": {
+          "code": 0,
+          "msg": "ok",
+          "data": {
+            "device_id": "neck-001",
+            "online": false,
+            "last_seen_at": "2026-11-08T09:15:46.031189",
+            "last_seen": "2026-11-08T17:15:46+08:00",
+            "fw_ver": "0.2.0-bench",
+            "battery": 255,
+            "latest_posture_class": 3,
+            "latest_ts": 1794128094,
+            "session": null
+          }
+        }
+      }
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:8080/api/v1/report/daily?device_id=neck-001",
+      "resource_type": "fetch",
+      "endpoint": "daily",
+      "request_body": null,
+      "response": {
+        "http_status": 200,
+        "body": {
+          "code": 0,
+          "msg": "ok",
+          "data": {
+            "device_id": "neck-001",
+            "date": "2026-11-08",
+            "total_s": 60,
+            "bad_s": 0,
+            "bad_ratio": 0,
+            "avg_pitch": 0,
+            "avg_roll": 0,
+            "hourly": [
+              {
+                "hour": 0,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 1,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 2,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 3,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 4,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 5,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 6,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 7,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 8,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 9,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 10,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 11,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 12,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 13,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 14,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 15,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 16,
+                "total_s": 60,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 17,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 18,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 19,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 20,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 21,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 22,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              },
+              {
+                "hour": 23,
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0,
+                "count": 0
+              }
+            ],
+            "event_count": 0,
+            "bad_total_s": 0,
+            "session_cnt": 1,
+            "worst_hour": null,
+            "risk_level": 0
+          }
+        }
+      }
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:8080/api/v1/report/trend?device_id=neck-001&days=14",
+      "resource_type": "fetch",
+      "endpoint": "trend",
+      "request_body": null,
+      "response": {
+        "http_status": 200,
+        "body": {
+          "code": 0,
+          "msg": "ok",
+          "data": {
+            "device_id": "neck-001",
+            "days": 14,
+            "points": [
+              {
+                "date": "2026-10-26",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-10-27",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-10-28",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-10-29",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-10-30",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-10-31",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-01",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-02",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-03",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-04",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-05",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-06",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-07",
+                "total_s": 0,
+                "bad_s": 0,
+                "bad_ratio": 0
+              },
+              {
+                "date": "2026-11-08",
+                "total_s": 60,
+                "bad_s": 0,
+                "bad_ratio": 0
+              }
+            ],
+            "series": [
+              {
+                "date": "2026-10-26",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-10-27",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-10-28",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-10-29",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-10-30",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-10-31",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-01",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-02",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-03",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-04",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-05",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-06",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-07",
+                "bad_total_s": 0,
+                "risk_level": 0
+              },
+              {
+                "date": "2026-11-08",
+                "bad_total_s": 0,
+                "risk_level": 0
+              }
+            ],
+            "baseline": {
+              "bad_total_s_mean": 0,
+              "bad_total_s_std": 0
+            },
+            "trend": "stable"
+          }
+        }
+      }
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:8080/api/v1/advice?device_id=neck-001",
+      "resource_type": "fetch",
+      "endpoint": "advice",
+      "request_body": null,
+      "response": {
+        "http_status": 200,
+        "body": {
+          "code": 0,
+          "msg": "ok",
+          "data": {
+            "id": 1,
+            "device_id": "neck-001",
+            "advice_text": "今日不良姿态占比仅 0%，保持得很好，请继续保持科学用颈习惯。",
+            "level": 0,
+            "effect_pct": null,
+            "created_at": "2026-11-08T09:27:41.409390",
+            "feedback_helpful": null,
+            "feedback_note": null,
+            "feedback_at": null,
+            "advice_id": 1,
+            "issued_at": "2026-11-08T17:27:41+08:00",
+            "advice_type": "posture_reminder",
+            "content": "今日不良姿态占比仅 0%，保持得很好，请继续保持科学用颈习惯。",
+            "evidence": {
+              "worst_hour": null,
+              "baseline_deviation_pct": 0
+            },
+            "eval_window_days": 7
+          }
+        }
+      }
+    },
+    {
+      "viewport": "mobile",
+      "method": "GET",
+      "url": "http://127.0.0.1:8080/api/v1/device/neck-001/status",
+      "resource_type": "fetch",
+      "endpoint": "device",
+      "request_body": null,
+      "response": {
+        "http_status": 200,
+        "body": {
+          "code": 0,
+          "msg": "ok",
+          "data": {
+            "device_id": "neck-001",
+            "online": false,
+            "last_seen_at": "2026-11-08T09:15:46.031189",
+            "last_seen": "2026-11-08T17:15:46+08:00",
+            "fw_ver": "0.2.0-bench",
+            "battery": 255,
+            "latest_posture_class": 3,
+            "latest_ts": 1794128094,
+            "session": null
+          }
+        }
+      }
+    }
+  ],
+  "console_errors": [],
+  "page_errors": [],
+  "failed_requests": [],
+  "viewports": {
+    "desktop": {
+      "width": 1440,
+      "height": 1000,
+      "dom": {
+        "body_text": "面包板联调 · 历史真机数据回放 · 非佩戴测试；风险等级、佩戴次数和建议暂不作验收。\n颈\n颈护 · 姿态健康看板\n华为 ICT 创新赛\n👤\n个人视图\n👥\n群体视图\n11 月 8 日 数据\n今日低头总时长\n0 秒\n风险 良好\n佩戴 1 次\n最差 — 点\n今日姿态分布\n\n每小时低头累计时长\n\n14 天趋势\n保持稳定\n\n每天低头总时长\n\n当前建议\n💡\n姿态提醒\n11 月 8 日\n\n今日不良姿态占比仅 0%，保持得很好，请继续保持科学用颈习惯。\n\n偏离基线 0%\n效果评估中 · 7 天窗口结束后回填\n这条建议有用吗？\n👍 有用\n👎 没用\n设备状态\n离线\nneck-001\n电量\n未测量\n固件版本\nv0.2.0-bench\n最后上报\n今天 17:15\n18 分钟前",
+        "heading_texts": [
+          "今日姿态分布",
+          "14 天趋势\n保持稳定",
+          "当前建议",
+          "设备状态"
+        ],
+        "visible_card_count": 4,
+        "status_notices": [
+          {
+            "text": "面包板联调 · 历史真机数据回放 · 非佩戴测试；风险等级、佩戴次数和建议暂不作验收。",
+            "visible": true
+          }
+        ],
+        "device_text": "离线\nneck-001\n电量\n未测量\n固件版本\nv0.2.0-bench\n最后上报\n今天 17:15\n18 分钟前",
+        "device_id": "neck-001",
+        "firmware_text": "v0.2.0-bench",
+        "battery_text": "未测量",
+        "battery_progressbars": 0,
+        "device_status": "离线",
+        "mock_badge": null,
+        "partial_error": null,
+        "global_error": null,
+        "inner_width": 1440,
+        "scroll_width": 1440,
+        "body_scroll_width": 1440,
+        "card_bounds": [
+          {
+            "title": "今日姿态分布",
+            "left": 401,
+            "right": 1229,
+            "width": 828,
+            "height": 316
+          },
+          {
+            "title": "14 天趋势\n保持稳定",
+            "left": 401,
+            "right": 1229,
+            "width": 828,
+            "height": 336
+          },
+          {
+            "title": "当前建议",
+            "left": 401,
+            "right": 1229,
+            "width": 828,
+            "height": 310.796875
+          },
+          {
+            "title": "设备状态",
+            "left": 401,
+            "right": 1229,
+            "width": 828,
+            "height": 171.59375
+          }
+        ]
+      },
+      "screenshot": "D:\\Espressif\\local-integration\\neckmonitor\\evidence\\frontend-desktop.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "dom": {
+        "body_text": "面包板联调 · 历史真机数据回放 · 非佩戴测试；风险等级、佩戴次数和建议暂不作验收。\n颈\n颈护 · 姿态健康看板\n11 月 8 日 数据\n今日低头总时长\n0 秒\n风险 良好\n佩戴 1 次\n最差 — 点\n今日姿态分布\n\n每小时低头累计时长\n\n14 天趋势\n保持稳定\n\n每天低头总时长\n\n当前建议\n💡\n姿态提醒\n11 月 8 日\n\n今日不良姿态占比仅 0%，保持得很好，请继续保持科学用颈习惯。\n\n偏离基线 0%\n效果评估中 · 7 天窗口结束后回填\n这条建议有用吗？\n👍 有用\n👎 没用\n设备状态\n离线\nneck-001\n电量\n未测量\n固件版本\nv0.2.0-bench\n最后上报\n今天 17:15\n18 分钟前\n👤\n个人视图\n👥\n群体视图",
+        "heading_texts": [
+          "今日姿态分布",
+          "14 天趋势\n保持稳定",
+          "当前建议",
+          "设备状态"
+        ],
+        "visible_card_count": 4,
+        "status_notices": [
+          {
+            "text": "面包板联调 · 历史真机数据回放 · 非佩戴测试；风险等级、佩戴次数和建议暂不作验收。",
+            "visible": true
+          }
+        ],
+        "device_text": "离线\nneck-001\n电量\n未测量\n固件版本\nv0.2.0-bench\n最后上报\n今天 17:15\n18 分钟前",
+        "device_id": "neck-001",
+        "firmware_text": "v0.2.0-bench",
+        "battery_text": "未测量",
+        "battery_progressbars": 0,
+        "device_status": "离线",
+        "mock_badge": null,
+        "partial_error": null,
+        "global_error": null,
+        "inner_width": 390,
+        "scroll_width": 390,
+        "body_scroll_width": 390,
+        "card_bounds": [
+          {
+            "title": "今日姿态分布",
+            "left": 12,
+            "right": 378,
+            "width": 366,
+            "height": 296
+          },
+          {
+            "title": "14 天趋势\n保持稳定",
+            "left": 12,
+            "right": 378,
+            "width": 366,
+            "height": 316
+          },
+          {
+            "title": "当前建议",
+            "left": 12,
+            "right": 378,
+            "width": 366,
+            "height": 336.59375
+          },
+          {
+            "title": "设备状态",
+            "left": 12,
+            "right": 378,
+            "width": 366,
+            "height": 171.59375
+          }
+        ]
+      },
+      "screenshot": "D:\\Espressif\\local-integration\\neckmonitor\\evidence\\frontend-mobile.png"
+    }
+  },
+  "browser_user_data_dir": "D:\\Espressif\\local-integration\\neckmonitor\\evidence\\browser-profile-ALSE8v"
+}

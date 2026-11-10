@@ -1,0 +1,39 @@
+{
+  "checked_at_utc": "2026-11-08T15:06:37.326155+00:00",
+  "base_commit": "729690dd53b371b3a62da68ce0a290812774df73",
+  "scope": "B firmware and D-drive isolated integration; no public IoTDA HTTP forwarding accepted",
+  "esp_idf_build": {
+    "passed": true,
+    "version": "6.1",
+    "target": "esp32c3",
+    "application_bytes": 1104432,
+    "flashed_during_publish": false
+  },
+  "host_c_posture_synthetic": true,
+  "host_c_features_groups_passed": 5,
+  "python_unittest": {
+    "passed": true,
+    "tests": 17,
+    "includes_16_synthetic_capture_checks": true
+  },
+  "offline_historical_analysis": {
+    "tilt_samples": 5733,
+    "posture_samples": 3689,
+    "plots_skipped": true
+  },
+  "frontend_729690d": {
+    "production_build": true,
+    "live_browser_checks": 11,
+    "all_team_files_preserved": true
+  },
+  "python_syntax_files": 13,
+  "node_syntax_files": 4,
+  "staged_content_audit": {
+    "passed": true,
+    "only_firmware_directory": true,
+    "private_configuration_excluded": true,
+    "known_private_values_absent_in_plain_and_encoded_forms": true,
+    "build_dependencies_database_logs_excluded": true,
+    "team_directories_unchanged": true
+  }
+}

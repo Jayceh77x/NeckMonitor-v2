@@ -1,0 +1,1118 @@
+{
+  "passed": true,
+  "started_at_utc": "2026-11-08T09:54:54.037Z",
+  "scope": "Live USB preview and new real firmware report through local HTTP, SQLite and Vue refresh",
+  "device_id": "neck-001",
+  "checks": [
+    {
+      "name": "Fresh real USB samples advance",
+      "passed": true,
+      "details": {
+        "initial_uptime": 2284582841,
+        "latest_uptime": 2286832831,
+        "serial": {
+          "connected": true,
+          "port": "COM14",
+          "last_sample_age_s": 0.006,
+          "last_error": null,
+          "samples_received": 739,
+          "read_rate_hz": 20
+        }
+      }
+    },
+    {
+      "name": "Valid calibrated angles originate on device",
+      "passed": true,
+      "details": {
+        "uptime_us": 2286832831,
+        "angle_valid": true,
+        "pitch_rel_deg": 4.213,
+        "roll_rel_deg": 0.213,
+        "ax_g": 0.509716,
+        "ay_g": -0.843935,
+        "az_g": -0.22569999999999998,
+        "acc_norm_g": 1.01142,
+        "received_at_utc": "2026-11-08T09:54:56.975642+00:00"
+      }
+    },
+    {
+      "name": "A new firmware report is confirmed stored",
+      "passed": true,
+      "details": {
+        "pending": false,
+        "last_request_at_utc": "2026-11-08T09:55:30.124143+00:00",
+        "last_forwarded": {
+          "ts": 1794131730,
+          "session_id": "9ac842306ada",
+          "pitch": 421,
+          "roll": 19,
+          "motion_var": 0,
+          "stored_at_utc": "2026-11-08T09:55:32.281105+00:00",
+          "event_id": 3,
+          "action": "forwarded_and_database_verified",
+          "source": "live_serial_sync"
+        },
+        "forwarded_count": 2,
+        "last_error": null,
+        "pending_forward_count": 0
+      }
+    },
+    {
+      "name": "Vue refetches actual new device timestamp",
+      "passed": true,
+      "details": 1794131730
+    },
+    {
+      "name": "Stored event time is current",
+      "passed": true,
+      "details": 1794131730
+    },
+    {
+      "name": "Live pitch and roll appear in DOM",
+      "passed": true,
+      "details": "面包板实时预览 · neck-001\n\n非佩戴台架测试：显示相对开机校准位置的模块角度，不代表人体颈椎角度。\n\n串口已连接 COM14 · 正在接收真机样本\n\n静止校准已完成 · 可缓慢倾斜模块观察角度\n\nPitch · 相对俯仰\n4.22°\nRoll · 相对横滚\n0.17°\n\n加速度 X / Y / Z：0.509 / -0.845 / -0.227 g\n\n最近 30 秒 · 蓝：Pitch / 绿：Roll · ±90° 显示范围；数据中断处留空。\n\n最后成功入库：2026/11/8 17:55:32\n\n累计核验入库：2 条（含已保存的联调记录）\n\n立即同步一次\n可手动同步一条真实报文；硬件请求间隔至少 65 秒。\n\n上方为串口实时预览；下方看板读取后端已入库记录，新记录成功入库后自动刷新。设备卡的云端在线状态独立显示。"
+    },
+    {
+      "name": "Current backend device still neck-001",
+      "passed": true
+    },
+    {
+      "name": "Mobile live panel fits screen",
+      "passed": true
+    },
+    {
+      "name": "Mobile preview is visible",
+      "passed": true
+    },
+    {
+      "name": "No mock data requests",
+      "passed": true,
+      "details": []
+    },
+    {
+      "name": "No browser console or page errors",
+      "passed": true,
+      "details": {
+        "console": [],
+        "page": []
+      }
+    }
+  ],
+  "errors": [],
+  "api_responses": [
+    {
+      "url": "http://127.0.0.1:8080/api/v1/report/daily?device_id=neck-001",
+      "status": 200,
+      "body": {
+        "code": 0,
+        "msg": "ok",
+        "data": {
+          "device_id": "neck-001",
+          "date": "2026-11-08",
+          "total_s": 120,
+          "bad_s": 0,
+          "bad_ratio": 0,
+          "avg_pitch": 0,
+          "avg_roll": 0,
+          "hourly": [
+            {
+              "hour": 0,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 1,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 2,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 3,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 4,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 5,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 6,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 7,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 8,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 9,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 10,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 11,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 12,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 13,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 14,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 15,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 16,
+              "total_s": 60,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 17,
+              "total_s": 60,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 18,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 19,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 20,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 21,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 22,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 23,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            }
+          ],
+          "event_count": 0,
+          "bad_total_s": 0,
+          "session_cnt": 2,
+          "worst_hour": null,
+          "risk_level": 0
+        }
+      },
+      "at_utc": "2026-11-08T09:54:54.703Z"
+    },
+    {
+      "url": "http://127.0.0.1:8080/api/v1/device/neck-001/status",
+      "status": 200,
+      "body": {
+        "code": 0,
+        "msg": "ok",
+        "data": {
+          "device_id": "neck-001",
+          "online": false,
+          "last_seen_at": "2026-11-08T09:54:27.183202",
+          "last_seen": "2026-11-08T17:54:27+08:00",
+          "fw_ver": "0.2.0-bench",
+          "battery": 255,
+          "latest_posture_class": 3,
+          "latest_ts": 1794131665,
+          "session": null
+        }
+      },
+      "at_utc": "2026-11-08T09:54:54.703Z"
+    },
+    {
+      "url": "http://127.0.0.1:8080/api/v1/advice?device_id=neck-001",
+      "status": 200,
+      "body": {
+        "code": 0,
+        "msg": "ok",
+        "data": {
+          "id": 1,
+          "device_id": "neck-001",
+          "advice_text": "今日不良姿态占比仅 0%，保持得很好，请继续保持科学用颈习惯。",
+          "level": 0,
+          "effect_pct": null,
+          "created_at": "2026-11-08T09:27:41.409390",
+          "feedback_helpful": null,
+          "feedback_note": null,
+          "feedback_at": null,
+          "advice_id": 1,
+          "issued_at": "2026-11-08T17:27:41+08:00",
+          "advice_type": "posture_reminder",
+          "content": "今日不良姿态占比仅 0%，保持得很好，请继续保持科学用颈习惯。",
+          "evidence": {
+            "worst_hour": null,
+            "baseline_deviation_pct": 0
+          },
+          "eval_window_days": 7
+        }
+      },
+      "at_utc": "2026-11-08T09:54:54.703Z"
+    },
+    {
+      "url": "http://127.0.0.1:8080/api/v1/report/trend?device_id=neck-001&days=14",
+      "status": 200,
+      "body": {
+        "code": 0,
+        "msg": "ok",
+        "data": {
+          "device_id": "neck-001",
+          "days": 14,
+          "points": [
+            {
+              "date": "2026-10-26",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-10-27",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-10-28",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-10-29",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-10-30",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-10-31",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-11-01",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-11-02",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-11-03",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-11-04",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-11-05",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-11-06",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-11-07",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-11-08",
+              "total_s": 120,
+              "bad_s": 0,
+              "bad_ratio": 0
+            }
+          ],
+          "series": [
+            {
+              "date": "2026-10-26",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-10-27",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-10-28",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-10-29",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-10-30",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-10-31",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-11-01",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-11-02",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-11-03",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-11-04",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-11-05",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-11-06",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-11-07",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-11-08",
+              "bad_total_s": 0,
+              "risk_level": 0
+            }
+          ],
+          "baseline": {
+            "bad_total_s_mean": 0,
+            "bad_total_s_std": 0
+          },
+          "trend": "stable"
+        }
+      },
+      "at_utc": "2026-11-08T09:54:54.703Z"
+    },
+    {
+      "url": "http://127.0.0.1:8080/api/v1/report/daily?device_id=neck-001",
+      "status": 200,
+      "body": {
+        "code": 0,
+        "msg": "ok",
+        "data": {
+          "device_id": "neck-001",
+          "date": "2026-11-08",
+          "total_s": 125,
+          "bad_s": 0,
+          "bad_ratio": 0,
+          "avg_pitch": 0,
+          "avg_roll": 0,
+          "hourly": [
+            {
+              "hour": 0,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 1,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 2,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 3,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 4,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 5,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 6,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 7,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 8,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 9,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 10,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 11,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 12,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 13,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 14,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 15,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 16,
+              "total_s": 60,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 17,
+              "total_s": 65,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 18,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 19,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 20,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 21,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 22,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            },
+            {
+              "hour": 23,
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0,
+              "count": 0
+            }
+          ],
+          "event_count": 0,
+          "bad_total_s": 0,
+          "session_cnt": 2,
+          "worst_hour": null,
+          "risk_level": 0
+        }
+      },
+      "at_utc": "2026-11-08T09:55:32.395Z"
+    },
+    {
+      "url": "http://127.0.0.1:8080/api/v1/device/neck-001/status",
+      "status": 200,
+      "body": {
+        "code": 0,
+        "msg": "ok",
+        "data": {
+          "device_id": "neck-001",
+          "online": false,
+          "last_seen_at": "2026-11-08T09:55:32.276711",
+          "last_seen": "2026-11-08T17:55:32+08:00",
+          "fw_ver": "0.2.0-bench",
+          "battery": 255,
+          "latest_posture_class": 3,
+          "latest_ts": 1794131730,
+          "session": null
+        }
+      },
+      "at_utc": "2026-11-08T09:55:32.400Z"
+    },
+    {
+      "url": "http://127.0.0.1:8080/api/v1/advice?device_id=neck-001",
+      "status": 200,
+      "body": {
+        "code": 0,
+        "msg": "ok",
+        "data": {
+          "id": 1,
+          "device_id": "neck-001",
+          "advice_text": "今日不良姿态占比仅 0%，保持得很好，请继续保持科学用颈习惯。",
+          "level": 0,
+          "effect_pct": null,
+          "created_at": "2026-11-08T09:27:41.409390",
+          "feedback_helpful": null,
+          "feedback_note": null,
+          "feedback_at": null,
+          "advice_id": 1,
+          "issued_at": "2026-11-08T17:27:41+08:00",
+          "advice_type": "posture_reminder",
+          "content": "今日不良姿态占比仅 0%，保持得很好，请继续保持科学用颈习惯。",
+          "evidence": {
+            "worst_hour": null,
+            "baseline_deviation_pct": 0
+          },
+          "eval_window_days": 7
+        }
+      },
+      "at_utc": "2026-11-08T09:55:32.426Z"
+    },
+    {
+      "url": "http://127.0.0.1:8080/api/v1/report/trend?device_id=neck-001&days=14",
+      "status": 200,
+      "body": {
+        "code": 0,
+        "msg": "ok",
+        "data": {
+          "device_id": "neck-001",
+          "days": 14,
+          "points": [
+            {
+              "date": "2026-10-26",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-10-27",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-10-28",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-10-29",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-10-30",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-10-31",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-11-01",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-11-02",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-11-03",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-11-04",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-11-05",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-11-06",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-11-07",
+              "total_s": 0,
+              "bad_s": 0,
+              "bad_ratio": 0
+            },
+            {
+              "date": "2026-11-08",
+              "total_s": 125,
+              "bad_s": 0,
+              "bad_ratio": 0
+            }
+          ],
+          "series": [
+            {
+              "date": "2026-10-26",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-10-27",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-10-28",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-10-29",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-10-30",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-10-31",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-11-01",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-11-02",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-11-03",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-11-04",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-11-05",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-11-06",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-11-07",
+              "bad_total_s": 0,
+              "risk_level": 0
+            },
+            {
+              "date": "2026-11-08",
+              "bad_total_s": 0,
+              "risk_level": 0
+            }
+          ],
+          "baseline": {
+            "bad_total_s_mean": 0,
+            "bad_total_s_std": 0
+          },
+          "trend": "stable"
+        }
+      },
+      "at_utc": "2026-11-08T09:55:32.441Z"
+    }
+  ],
+  "console_errors": [],
+  "page_errors": [],
+  "mock_requests": [],
+  "forwarding_observations": [
+    {
+      "schema_version": 1,
+      "device_id": "neck-001",
+      "serial": {
+        "connected": true,
+        "port": "COM14",
+        "last_sample_age_s": 0.006,
+        "last_error": null,
+        "samples_received": 1456,
+        "read_rate_hz": 20
+      },
+      "calibration": {
+        "calibrated": true,
+        "progress_s": 30,
+        "required_s": 30
+      },
+      "sample": {
+        "uptime_us": 2322682877,
+        "angle_valid": true,
+        "pitch_rel_deg": 4.219,
+        "roll_rel_deg": 0.179,
+        "ax_g": 0.50874,
+        "ay_g": -0.844545,
+        "az_g": -0.227591,
+        "acc_norm_g": 1.01186,
+        "received_at_utc": "2026-11-08T09:55:32.824746+00:00"
+      },
+      "report": {
+        "pending": false,
+        "last_request_at_utc": "2026-11-08T09:55:30.124143+00:00",
+        "last_forwarded": {
+          "ts": 1794131730,
+          "session_id": "9ac842306ada",
+          "pitch": 421,
+          "roll": 19,
+          "motion_var": 0,
+          "stored_at_utc": "2026-11-08T09:55:32.281105+00:00",
+          "event_id": 3,
+          "action": "forwarded_and_database_verified",
+          "source": "live_serial_sync"
+        },
+        "forwarded_count": 2,
+        "last_error": null,
+        "pending_forward_count": 0
+      },
+      "updated_at_utc": "2026-11-08T09:55:32.830853+00:00"
+    }
+  ],
+  "risk_semantics_accepted": false,
+  "profile": "D:\\Espressif\\local-integration\\neckmonitor\\evidence\\live-browser-profile-LYj0WV",
+  "first_status": {
+    "schema_version": 1,
+    "device_id": "neck-001",
+    "serial": {
+      "connected": true,
+      "port": "COM14",
+      "last_sample_age_s": 0.033,
+      "last_error": null,
+      "samples_received": 694,
+      "read_rate_hz": 19.98
+    },
+    "calibration": {
+      "calibrated": true,
+      "progress_s": 30,
+      "required_s": 30
+    },
+    "sample": {
+      "uptime_us": 2284582841,
+      "angle_valid": true,
+      "pitch_rel_deg": 4.209,
+      "roll_rel_deg": 0.227,
+      "ax_g": 0.509167,
+      "ay_g": -0.843569,
+      "az_g": -0.226798,
+      "acc_norm_g": 1.01109,
+      "received_at_utc": "2026-11-08T09:54:54.725694+00:00"
+    },
+    "report": {
+      "pending": false,
+      "last_request_at_utc": "2026-11-08T09:54:25.076926+00:00",
+      "last_forwarded": {
+        "ts": 1794131665,
+        "session_id": "9ac842306ada",
+        "pitch": 420,
+        "roll": 25,
+        "motion_var": 0,
+        "stored_at_utc": "2026-11-08T09:54:27.193478+00:00",
+        "event_id": 2,
+        "action": "forwarded_and_database_verified",
+        "source": "live_serial_sync"
+      },
+      "forwarded_count": 1,
+      "last_error": null,
+      "pending_forward_count": 0
+    },
+    "updated_at_utc": "2026-11-08T09:54:54.759214+00:00"
+  },
+  "after_two_seconds": {
+    "schema_version": 1,
+    "device_id": "neck-001",
+    "serial": {
+      "connected": true,
+      "port": "COM14",
+      "last_sample_age_s": 0.006,
+      "last_error": null,
+      "samples_received": 739,
+      "read_rate_hz": 20
+    },
+    "calibration": {
+      "calibrated": true,
+      "progress_s": 30,
+      "required_s": 30
+    },
+    "sample": {
+      "uptime_us": 2286832831,
+      "angle_valid": true,
+      "pitch_rel_deg": 4.213,
+      "roll_rel_deg": 0.213,
+      "ax_g": 0.509716,
+      "ay_g": -0.843935,
+      "az_g": -0.22569999999999998,
+      "acc_norm_g": 1.01142,
+      "received_at_utc": "2026-11-08T09:54:56.975642+00:00"
+    },
+    "report": {
+      "pending": false,
+      "last_request_at_utc": "2026-11-08T09:54:25.076926+00:00",
+      "last_forwarded": {
+        "ts": 1794131665,
+        "session_id": "9ac842306ada",
+        "pitch": 420,
+        "roll": 25,
+        "motion_var": 0,
+        "stored_at_utc": "2026-11-08T09:54:27.193478+00:00",
+        "event_id": 2,
+        "action": "forwarded_and_database_verified",
+        "source": "live_serial_sync"
+      },
+      "forwarded_count": 1,
+      "last_error": null,
+      "pending_forward_count": 0
+    },
+    "updated_at_utc": "2026-11-08T09:54:56.981363+00:00"
+  },
+  "initial_report_ts": 1794131665,
+  "new_forwarded_report": {
+    "ts": 1794131730,
+    "session_id": "9ac842306ada",
+    "pitch": 421,
+    "roll": 19,
+    "motion_var": 0,
+    "stored_at_utc": "2026-11-08T09:55:32.281105+00:00",
+    "event_id": 3,
+    "action": "forwarded_and_database_verified",
+    "source": "live_serial_sync"
+  },
+  "stored_events": [
+    {
+      "detail": {
+        "ts": 1794131730,
+        "session_id": "9ac842306ada",
+        "pitch": 421,
+        "roll": 19,
+        "motion_var": 0,
+        "stored_at_utc": "2026-11-08T09:55:32.281105+00:00",
+        "event_id": 3,
+        "action": "forwarded_and_database_verified",
+        "source": "live_serial_sync"
+      },
+      "at_utc": "2026-11-08T09:55:32.355Z"
+    }
+  ],
+  "desktop_panel_text": "面包板实时预览 · neck-001\n\n非佩戴台架测试：显示相对开机校准位置的模块角度，不代表人体颈椎角度。\n\n串口已连接 COM14 · 正在接收真机样本\n\n静止校准已完成 · 可缓慢倾斜模块观察角度\n\nPitch · 相对俯仰\n4.22°\nRoll · 相对横滚\n0.17°\n\n加速度 X / Y / Z：0.509 / -0.845 / -0.227 g\n\n最近 30 秒 · 蓝：Pitch / 绿：Roll · ±90° 显示范围；数据中断处留空。\n\n最后成功入库：2026/11/8 17:55:32\n\n累计核验入库：2 条（含已保存的联调记录）\n\n立即同步一次\n可手动同步一条真实报文；硬件请求间隔至少 65 秒。\n\n上方为串口实时预览；下方看板读取后端已入库记录，新记录成功入库后自动刷新。设备卡的云端在线状态独立显示。",
+  "finished_at_utc": "2026-11-08T09:55:34.064Z"
+}

@@ -1,0 +1,199 @@
+#include <inttypes.h>
+#include <math.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+
+#include "driver/i2c_master.h"
+#include "esp_err.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "posture.h"
+#include "network.h"
+#include "telemetry.h"
+
+// XIAO ESP32-C3: D4 = GPIO6 (SDA), D5 = GPIO7 (SCL).
+#define IMU_SDA GPIO_NUM_6
+#define IMU_SCL GPIO_NUM_7
+#define IMU_ADDRESS 0x6A // Module SDO connected to GND; unconnected SDO selects 0x6B.
+#define WHO_AM_I 0x0F
+#define CTRL1_XL 0x10
+#define CTRL2_G 0x11
+#define CTRL3_C 0x12
+#define STATUS_REG 0x1E
+#define OUTX_L_G 0x22
+
+static const char *TAG = "imu";
+
+static esp_err_t read_regs(i2c_master_dev_handle_t dev, uint8_t reg,
+                           uint8_t *data, size_t length)
+{
+    return i2c_master_transmit_receive(dev, &reg, 1, data, length, 100);
+}
+
+static esp_err_t write_reg(i2c_master_dev_handle_t dev, uint8_t reg, uint8_t value)
+{
+    const uint8_t data[] = {reg, value};
+    return i2c_master_transmit(dev, data, sizeof(data), 100);
+}
+
+static int16_t signed_le16(const uint8_t *data)
+{
+    const uint16_t value = (uint16_t)data[0] | ((uint16_t)data[1] << 8);
+    return value < 0x8000 ? (int16_t)value : (int16_t)((int32_t)value - 65536);
+}
+
+static esp_err_t init_sensor(i2c_master_dev_handle_t dev)
+{
+    uint8_t id = 0;
+    esp_err_t err = read_regs(dev, WHO_AM_I, &id, 1);
+    if (err != ESP_OK) {
+        return err;
+    }
+    ESP_LOGI(TAG, "WHO_AM_I = 0x%02X (expected 0x6A)", id);
+    if (id != 0x6A) {
+        return ESP_ERR_INVALID_RESPONSE;
+    }
+
+    err = write_reg(dev, CTRL3_C, 0x01); // Software reset.
+    if (err != ESP_OK) {
+        return err;
+    }
+    bool reset_done = false;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        vTaskDelay(pdMS_TO_TICKS(10));
+        uint8_t control = 0;
+        err = read_regs(dev, CTRL3_C, &control, 1);
+        if (err != ESP_OK) {
+            return err;
+        }
+        if ((control & 0x01) == 0) {
+            reset_done = true;
+            break;
+        }
+    }
+    if (!reset_done) {
+        return ESP_ERR_TIMEOUT;
+    }
+
+    err = write_reg(dev, CTRL3_C, 0x44); // BDU + register auto-increment.
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = write_reg(dev, CTRL1_XL, 0x40); // Accelerometer: 104 Hz, +/-2 g.
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = write_reg(dev, CTRL2_G, 0x40); // Gyroscope: 104 Hz, +/-245 dps.
+    vTaskDelay(pdMS_TO_TICKS(100));
+    return err;
+}
+
+void app_main(void)
+{
+    // Allow the USB console to attach before printing startup diagnostics.
+    vTaskDelay(pdMS_TO_TICKS(2000));
+    esp_err_t network_err = network_start();
+    if (network_err != ESP_OK) {
+        ESP_LOGW(TAG, "Network startup failed: %s; continuing IMU test", esp_err_to_name(network_err));
+    }
+    const i2c_master_bus_config_t bus_config = {
+        .i2c_port = I2C_NUM_0,
+        .sda_io_num = IMU_SDA,
+        .scl_io_num = IMU_SCL,
+        .clk_source = I2C_CLK_SRC_DEFAULT,
+        .glitch_ignore_cnt = 7,
+        .flags.enable_internal_pullup = true,
+    };
+    i2c_master_bus_handle_t bus = NULL;
+    ESP_ERROR_CHECK(i2c_new_master_bus(&bus_config, &bus));
+    for (uint8_t address = 0x6A; address <= 0x6B; ++address) {
+        esp_err_t err = i2c_master_probe(bus, address, 100);
+        ESP_LOGI(TAG, "Probe 0x%02X: %s", address, esp_err_to_name(err));
+    }
+    if (i2c_master_probe(bus, IMU_ADDRESS, 100) != ESP_OK) {
+        ESP_LOGE(TAG, "No device at 0x6A. Check 3V3/GND, D4-SDA, D5-SCL and SDO-GND.");
+        ESP_ERROR_CHECK(i2c_del_master_bus(bus));
+        return;
+    }
+
+    const i2c_device_config_t device_config = {
+        .dev_addr_length = I2C_ADDR_BIT_LEN_7,
+        .device_address = IMU_ADDRESS,
+        .scl_speed_hz = 100000,
+    };
+    i2c_master_dev_handle_t dev = NULL;
+    ESP_ERROR_CHECK(i2c_master_bus_add_device(bus, &device_config, &dev));
+    esp_err_t err = init_sensor(dev);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Sensor initialization failed: %s", esp_err_to_name(err));
+        ESP_ERROR_CHECK(i2c_master_bus_rm_device(dev));
+        ESP_ERROR_CHECK(i2c_del_master_bus(bus));
+        return;
+    }
+
+    esp_err_t telemetry_err = telemetry_start();
+    if (telemetry_err != ESP_OK)
+        ESP_LOGW(TAG, "Feature worker unavailable: %s", esp_err_to_name(telemetry_err));
+    ESP_LOGI(TAG, "Ready: nominal 20 Hz. Keep the IMU STILL for %d seconds; motion restarts calibration.", POSTURE_CAL_SECONDS);
+    ESP_LOGI(TAG, "RESET recalibrates. Starting pose becomes bench zero (not a neck neutral pose).");
+    puts("uptime_us,ax_raw,ay_raw,az_raw,gx_raw,gy_raw,gz_raw,calibrated,angle_valid,pitch_deg,roll_deg,pitch_rel_deg,roll_rel_deg,gx_dps,gy_dps,gz_dps,acc_norm_g,acc_usable");
+    posture_t posture;
+    posture_init(&posture);
+    int64_t last_hint_us = 0;
+    // Keep 20 Hz acquisition ahead of background TLS certificate verification.
+    vTaskPrioritySet(NULL, 4);
+    TickType_t last_wake = xTaskGetTickCount();
+    while (true) {
+        uint8_t status = 0;
+        err = read_regs(dev, STATUS_REG, &status, 1);
+        if (err == ESP_OK && (status & 0x03) == 0x03) {
+            // 0x22..0x27 = gyro; 0x28..0x2D = acceleration.
+            uint8_t raw[12] = {0};
+            err = read_regs(dev, OUTX_L_G, raw, sizeof(raw));
+            if (err == ESP_OK) {
+                int16_t values[6] = {signed_le16(raw + 6), signed_le16(raw + 8), signed_le16(raw + 10),
+                                     signed_le16(raw), signed_le16(raw + 2), signed_le16(raw + 4)};
+                float acc[3], gyro[3];
+                for (int i = 0; i < 3; ++i) {
+                    acc[i] = values[i] * 0.000061f;
+                    gyro[i] = values[i + 3] * 0.00875f;
+                }
+                int64_t now_us = esp_timer_get_time();
+                bool was_calibrated = posture.calibrated;
+                bool valid = posture_update(&posture, acc, gyro, now_us);
+                telemetry_feed(acc, posture.pitch_rel_deg, posture.roll_rel_deg, valid, now_us);
+                if (!was_calibrated && posture.calibrated) {
+                    ESP_LOGI(TAG, "CALIBRATION OK: gyro bias %.4f, %.4f, %.4f dps; bench zero %.2f, %.2f deg",
+                             posture.gyro_bias[0], posture.gyro_bias[1], posture.gyro_bias[2],
+                             posture.zero_pitch_deg, posture.zero_roll_deg);
+                }
+                if (now_us - last_hint_us >= INT64_C(1000000)) {
+                    last_hint_us = now_us;
+                    if (!posture.calibrated) {
+                        ESP_LOGI(TAG, "CALIBRATING: keep STILL %u/%d seconds (reset if moved)",
+                                 posture.samples ? (unsigned)((now_us - posture.window_start_us) / 1000000) : 0,
+                                 POSTURE_CAL_SECONDS);
+                    } else if (valid) {
+                        ESP_LOGI(TAG, "TILT: pitch_rel=%+.2f roll_rel=%+.2f deg | sensor pitch=%+.2f roll=%+.2f | acc_usable=%d",
+                                 posture.pitch_rel_deg, posture.roll_rel_deg, posture.pitch_deg,
+                                 posture.roll_deg, posture.acc_usable);
+                    }
+                }
+                printf("%" PRId64 ",%d,%d,%d,%d,%d,%d,%d,%d,%.3f,%.3f,%.3f,%.3f,%.4f,%.4f,%.4f,%.5f,%d\n",
+                       now_us, values[0], values[1], values[2], values[3], values[4], values[5],
+                       posture.calibrated, valid,
+                       valid ? posture.pitch_deg : NAN, valid ? posture.roll_deg : NAN,
+                       valid ? posture.pitch_rel_deg : NAN, valid ? posture.roll_rel_deg : NAN,
+                       valid ? posture.gyro_dps[0] : NAN, valid ? posture.gyro_dps[1] : NAN,
+                       valid ? posture.gyro_dps[2] : NAN, posture.acc_norm_g, posture.acc_usable);
+            }
+        }
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "Read failed: %s; check wiring", esp_err_to_name(err));
+        }
+        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(50));
+    }
+}
