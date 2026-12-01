@@ -12,6 +12,20 @@ logger = logging.getLogger(__name__)
 RETRY_INTERVAL_S = 60
 
 
+def _redacted_url(url: str) -> str:
+    """日志里只保留 scheme/host/port/path，绝不输出 userinfo（密码）。"""
+    try:
+        from urllib.parse import urlsplit, urlunsplit
+
+        parts = urlsplit(url)
+        netloc = parts.hostname or ""
+        if parts.port:
+            netloc += f":{parts.port}"
+        return urlunsplit((parts.scheme, netloc, parts.path, "", ""))
+    except Exception:
+        return "<redis-url>"
+
+
 class RedisCompat:
     def __init__(self, url: str):
         self._url = url
@@ -32,7 +46,7 @@ class RedisCompat:
             client.ping()
             self._client = client
             self._ok = True
-            logger.info("Redis 已连接: %s", self._url)
+            logger.info("Redis 已连接: %s", _redacted_url(self._url))
         except Exception as exc:
             self._client = None
             self._ok = False

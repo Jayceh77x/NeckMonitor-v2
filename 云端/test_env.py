@@ -84,7 +84,9 @@ def setup_real_stack() -> bool:
     from sqlalchemy.engine import make_url
 
     env = _read_env_file(Path(__file__).resolve().parent / ".env")
-    db_url = env.get("DATABASE_URL") or "mysql+pymysql://root:neck123456@127.0.0.1:3306/neck_monitor"
+    db_url = env.get("DATABASE_URL") or os.environ.get("DATABASE_URL")
+    if not db_url:
+        raise SystemExit("--real 档需要在 云端/.env 配置 DATABASE_URL（含账号密码），仓库不保存任何默认密码")
     url = make_url(db_url)
     if url.drivername.startswith("mysql"):
         url = url.set(database=f"{url.database}_test")
@@ -100,8 +102,8 @@ def setup_real_stack() -> bool:
         client = redis.from_url(redis_url, socket_connect_timeout=3, socket_timeout=3)
         client.flushdb()
         client.close()
-    except Exception:
-        pass
+    except Exception as exc:
+        raise SystemExit(f"--real 档要求 Redis db1 可用且可清空，否则去重/队列用例会假绿：{exc}")
     return True
 
 

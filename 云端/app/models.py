@@ -57,7 +57,10 @@ class PostureEvent(Base):
     fw_ver: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     trigger: Mapped[int] = mapped_column("trigger_type", SmallInteger)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-    __table_args__ = (Index("ix_posture_event_device_ts", "device_id", "ts"),)
+    __table_args__ = (
+        Index("ix_posture_event_device_ts", "device_id", "ts"),
+        UniqueConstraint("device_id", "ts", name="uq_posture_event_device_ts"),
+    )
 
 
 class DailyStat(Base):

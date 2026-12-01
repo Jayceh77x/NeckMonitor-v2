@@ -18,6 +18,14 @@ router = APIRouter(prefix="/api/v1/iotda", tags=["IoTDA 回调"])
 )
 async def push(request: Request, resp: ApiResponse = Depends()):
     try:
+        return await _handle_push(request, resp)
+    except Exception:
+        logger.exception("IoTDA 回调出现未预期异常，仍返回 200（事件走兜底队列）")
+        return IoTDAResp(result_code=0)
+
+
+async def _handle_push(request: Request, resp: ApiResponse) -> IoTDAResp:
+    try:
         body = await request.json()
         push_req = IoTDARequest.model_validate(body)
     except Exception as exc:

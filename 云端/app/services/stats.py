@@ -76,8 +76,10 @@ def get_daily_report(db: Session, device_id: str, d: date) -> dict:
     sessions = {}
     for session_id, cls, bad_dur, pitch, roll, ts in events:
         if session_id:
-            lo, hi = sessions.get(session_id, (ts, ts))
-            sessions[session_id] = (min(lo, ts), max(hi, ts))
+            lo, hi, worn = sessions.get(session_id, (ts, ts, False))
+            if cls is not None and cls != 3:
+                worn = True
+            sessions[session_id] = (min(lo, ts), max(hi, ts), worn)
         if cls is None or cls == 3:
             continue
         cnt += 1
@@ -90,7 +92,7 @@ def get_daily_report(db: Session, device_id: str, d: date) -> dict:
             bad_s += contrib
             bucket["bad_s"] += contrib
 
-    for lo, hi in sessions.values():
+    for lo, hi in ((lo, hi) for lo, hi, worn in sessions.values() if worn):
         cur = lo
         stop = min(max(hi, lo + settings.report_window_s), end_ts)
         while cur < stop:
@@ -115,7 +117,7 @@ def get_daily_report(db: Session, device_id: str, d: date) -> dict:
         "hourly": hourly,
         "event_count": cnt,
         "bad_total_s": bad_s,
-        "session_cnt": len(sessions),
+        "session_cnt": sum(1 for _, _, worn in sessions.values() if worn),
         "worst_hour": _worst_hour(hourly),
         "risk_level": risk_level_of(bad_ratio),
     }

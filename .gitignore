@@ -16,6 +16,9 @@ venv/
 .mypy_cache/
 .ruff_cache/
 *.db
+queue_events.jsonl
+queue_events.jsonl.tmp
+dump.rdb
 
 # ===== Node（前端）=====
 node_modules/

@@ -14,6 +14,11 @@ class Settings(BaseSettings):
     dedup_ttl_s: int = 600
     report_cache_ttl_s: int = 300
 
+    baseline_window_days: int = 14
+    advice_pitch_threshold: int = 3000
+    event_spool_path: str = "./queue_events.jsonl"
+    queue_replay_interval_s: int = 60
+
     cors_origins: str = "*"
 
 

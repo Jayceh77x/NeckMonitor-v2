@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Advice
+from app.config import settings
 from app.services import stats
 
 logger = logging.getLogger(__name__)
@@ -79,7 +80,7 @@ def _avg_bad_total_s(db: Session, device_id: str, days: list) -> float:
 def build_advice_data(db: Session, advice: Advice) -> dict:
     today = stats.today_cst()
     report = stats.get_daily_report(db, advice.device_id, today)
-    baseline = stats.get_trend(db, advice.device_id, 7)["baseline"]
+    baseline = stats.get_trend(db, advice.device_id, settings.baseline_window_days)["baseline"]
     baseline_mean = baseline["bad_total_s_mean"]
     if baseline_mean > 0:
         deviation_pct = round((report["bad_total_s"] - baseline_mean) / baseline_mean * 100, 1)
@@ -131,6 +132,6 @@ def _rule(report: dict):
     else:
         text = f"今日不良姿态占比仅 {pct}%，保持得很好，请继续保持科学用颈习惯。"
 
-    if avg_pitch >= 3000:
+    if avg_pitch >= settings.advice_pitch_threshold:
         text += " 另外平均俯仰角偏大，建议检查座椅高度与屏幕倾角。"
     return text, level

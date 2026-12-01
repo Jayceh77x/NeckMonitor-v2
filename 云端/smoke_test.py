@@ -214,6 +214,67 @@ with TestClient(app) as client:
     check("bad_duration_s 超 60 截断为 60", d["bad_s"] == 60 and d["total_s"] == 60,
           f"bad_s={d['bad_s']} total_s={d['total_s']}")
 
+    for i in range(2):
+        client.post("/api/v1/events", json={
+            "device_id": "DEV006",
+            "session_id": "aaaabbbbcccc",
+            "ts": ts + 800 + i * 60,
+            "posture_class": 3,
+            "bad_duration_s": 0,
+            "battery": 90,
+            "trigger": 2,
+        })
+    r = client.get("/api/v1/report/daily?device_id=DEV006")
+    d = r.json()["data"]
+    check("纯 class3 会话不计时长与会话数", d["total_s"] == 0 and d["session_cnt"] == 0 and d["bad_s"] == 0,
+          f"total_s={d['total_s']} session_cnt={d['session_cnt']}")
+
+    r = client.post("/api/v1/events", json={
+        "device_id": "DEV007", "session_id": "ddddddddddd1", "ts": ts + 900,
+        "posture_class": 1, "battery": 200, "trigger": 2,
+    })
+    check("battery=200 越界返回 422/1001", r.status_code == 422 and r.json()["code"] == 1001, r.text[:60])
+
+    r = client.post("/api/v1/events", json={
+        "device_id": "DEV007", "session_id": "ddddddddddd1", "ts": ts + 900,
+        "posture_class": 1, "pitch": 20000, "trigger": 2,
+    })
+    check("pitch=20000 越界返回 422/1001", r.status_code == 422 and r.json()["code"] == 1001, r.text[:60])
+
+    r = client.get("/api/v1/group/overview?date=not-a-date")
+    check("群体视图非法日期返回 422/1001", r.status_code == 422 and r.json()["code"] == 1001, r.text[:60])
+
+    bad_push = {"notify_data": {"header": {"device_id": "DEV008"}, "body": {"services": [
+        {"service_id": "posture", "properties": {
+            "ts": ts + 950, "session_id": "eeeeeeeeeee1", "posture_class": 1,
+            "battery": 200, "trigger": 2,
+        }}
+    ]}}}
+    r = client.post("/api/v1/iotda/push", json=bad_push)
+    check("IoTDA 属性越界仍 200 且跳过", r.status_code == 200 and r.json() == {"result_code": 0})
+
+    from app.config import settings as _settings
+    from app.db import SessionLocal as _SessionLocal
+    from app.models import PostureEvent as _PostureEvent
+    from app.services.ingest import _spool_append, _spool_path, drain_spool
+
+    _settings.event_spool_path = os.path.join(tempfile.gettempdir(), "neck_smoke_spool.jsonl")
+    if os.path.exists(_settings.event_spool_path):
+        os.remove(_settings.event_spool_path)
+    _spool_append({
+        "device_id": "SPOOL001", "product_id": None, "ts": ts + 1000,
+        "session_id": "ffffffffff01", "posture_class": 1, "bad_duration_s": 20,
+        "pitch": 1200, "roll": 0, "motion_var": 50, "battery": 80,
+        "fw_ver": "1.0.3", "trigger": 2, "ts_valid": 1,
+    })
+    check("本地兜底文件可写入", _spool_path().exists())
+    replayed = drain_spool()
+    with _SessionLocal() as _db:
+        row = _db.query(_PostureEvent).filter_by(device_id="SPOOL001").one_or_none()
+    check("本地兜底重放后入库且文件清除",
+          replayed == 1 and row is not None and row.bad_duration_s == 20 and not _spool_path().exists(),
+          f"replayed={replayed}")
+
     r = client.get("/openapi.json")
     has_summary = all(
         m.get("summary")

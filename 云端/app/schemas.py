@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Generic, List, Optional, TypeVar
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 T = TypeVar("T")
 
@@ -69,26 +69,31 @@ class PostureFieldsMixin(BaseModel):
         return self
 
 
-class PostureProperties(PostureFieldsMixin):
-    ts: int = Field(ge=0)
-    bad_duration_s: int = Field(default=0, ge=0)
-    pitch: int = 0
-    roll: int = 0
-    motion_var: int = 0
+class PostureMetricsMixin(BaseModel):
+    """契约 §1.4 数值范围：单位与取值一个都不能放宽，否则脏数据会直接进库。"""
+
+    ts: int = Field(ge=0, le=2147483647)
+    bad_duration_s: int = Field(default=0, ge=0, le=65535)
+    pitch: int = Field(default=0, ge=-18000, le=18000)
+    roll: int = Field(default=0, ge=-18000, le=18000)
+    motion_var: int = Field(default=0, ge=0, le=32767)
     battery: int = Field(default=255, ge=0, le=255)
-    fw_ver: str = ""
-    ts_valid: int = 0
+    fw_ver: str = Field(default="", max_length=16)
+
+    @field_validator("battery")
+    @classmethod
+    def _check_battery(cls, v: int) -> int:
+        if not (0 <= v <= 100 or v == 255):
+            raise ValueError("battery 只能取 0–100 或 255（未测量）")
+        return v
 
 
-class EventCreate(PostureFieldsMixin):
+class PostureProperties(PostureFieldsMixin, PostureMetricsMixin):
+    ts_valid: int = Field(default=0, ge=0, le=1)
+
+
+class EventCreate(PostureFieldsMixin, PostureMetricsMixin):
     device_id: str = Field(min_length=1, max_length=64)
-    ts: int = Field(ge=0)
-    bad_duration_s: int = Field(default=0, ge=0)
-    pitch: int = 0
-    roll: int = 0
-    motion_var: int = 0
-    battery: int = Field(default=255, ge=0, le=255)
-    fw_ver: str = ""
 
     def as_properties(self) -> "PostureProperties":
         return PostureProperties.model_validate(self.model_dump(exclude={"device_id"}))

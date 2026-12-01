@@ -1,4 +1,4 @@
-  5高投入# 华为 ICT 创新赛 · 接口契约（冻结版 v1.4.1）
+# 华为 ICT 创新赛 · 接口契约（冻结版 v1.4.2）
 
 > 定稿：2026-11-02 ｜ **冻结日：2026-11-09（周一，W1 末）**
 >
@@ -253,7 +253,7 @@ Base：`http://<EIP>:8080/api/v1`
 > **时长口径（v1.4 冻结）**：设备上报是**稀疏事件流**（无事件不上报，见 §1.5），不能按报文条数推时长。定义如下：
 >
 > - `bad_total_s`（即 `bad_s`）= 当日所有事件的 `min(bad_duration_s, 60)` 之和，**只统计 `posture_class` 为 1/2 的事件**；class 3 与 trigger=3 不计。
-> - `total_s`（监测时长）= 当日各**会话**时长之和：同一 `session_id` 按 `max(ts) − min(ts)` 计（不足 60 s 按 60 计）；class 3 事件参与会话起止计算（它是结束标记）但自身不新增时长。
+> - `total_s`（监测时长）= 当日各**会话**时长之和：同一 `session_id` 按 `max(ts) − min(ts)` 计（不足 60 s 按 60 计）；class 3 事件参与会话起止计算（它是结束标记）但自身不新增时长。**仅含 class 3 事件的会话（从未有效佩戴）不计入 `total_s` 与 `session_cnt`**。
 > - `bad_ratio` = `bad_total_s / total_s`（`total_s=0` 时为 0）。
 >
 > **阈值**：`risk_level` 分界为 `bad_ratio` ≥ 0.15 / 0.30 / 0.50（1/2/3 级），以本节为准，后端 `stats.risk_level_of` 与建议文案共用此常量。
@@ -497,7 +497,7 @@ docker run -d --name redis7 -p 6379:6379 redis:7-alpine
 连接串走环境变量：
 
 ```
-DB_URL=mysql+pymysql://root:dev123@127.0.0.1:3306/ict
+DATABASE_URL=mysql+pymysql://root:dev123@127.0.0.1:3306/ict
 REDIS_URL=redis://127.0.0.1:6379/0
 ```
 
@@ -522,7 +522,7 @@ cli.connect(SERVER, 1883, 120)
 cli.loop_start()
 
 payload = {"services": [{"service_id": "posture", "properties": {
-    "ts": int(time.time()), "session_id": "mock00000001", "posture_class": 2,
+    "ts": int(time.time()), "session_id": "a1b2c3d4e5f6", "posture_class": 2,
     "bad_duration_s": 45, "pitch": 3200, "roll": 45, "motion_var": 180,
     "battery": 87, "fw_ver": "0.1.0", "trigger": 1, "ts_valid": 1},
     "event_time": time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())}]}
@@ -559,6 +559,7 @@ W3: C 接真 API
 | 2026-11-06 | v1.3 | 查询参数 user_id→device_id（无登录体系）；明确响应字段以后端补齐为准 | A | A/B/C |
 | 2026-11-08 | v1.4 | ①时长口径冻结（§3.2：`bad_total_s=Σmin(bad_duration_s,60)`、`total_s=Σ会话时长`，class 3 不计）；②`session_id`/`posture_class` 条件必填（trigger=3 可省略）；③摘下报 class 3 作会话结束标记（§1.5）；④§4 DDL 对齐后端实现（五表、`device_id`、`trigger_type`）；⑤§5 `sess:cur` 修正为 Hash、`queue:events` 启动重放；⑥risk_level 阈值 0.15/0.30/0.50 写入契约；⑦**另含文档补齐**（§2.2 接收顺序、§3.7 群体视图、§1.4 字段语义、§5 键名与会话重置、§3 错误码表），**无行为变更，B/C 无需为此改代码** | A（真栈自检发现时长口径结构性缺陷） | A/B/C |
 | 2026-11-10 | v1.4.1 | **只修示例数值，字段定义零改动**：§1.3 示例 `ts` 1730559600→1793629800（与 `event_time` 对齐）、`pitch` −320→3200（符号与量级按 §1.4 低头为正）、`bad_duration_s` 95→45（不超 60 节流上限）；§7.2 `mock_device.py` 同源数值同步改。无行为变更，B/C 无需改代码 | A（示例自检） | A/B/C |
+| 2026-12-01 | v1.4.2 | **文档错误修正 + 口径明确化，字段定义零改动**：①§7.1 环境变量 `DB_URL`→`DATABASE_URL`（与代码 `config.py` 一致）；②§7.2 示例 `session_id` 改 12 位 hex `a1b2c3d4e5f6`（原 `mock00000001` 不符合 §1.4 格式）；③§3.2 补「仅含 class 3 事件的会话不计入 `total_s` 与 `session_cnt`」（对齐后端修复，消除 bench 报文虚增时长）；④删除首行编辑残留文本。B/C 无需改代码 | A（全项目审查后修复） | A/B/C |
 
 ---
 
