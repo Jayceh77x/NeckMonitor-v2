@@ -163,5 +163,11 @@ sleep 3
 } | tee "${SCRIPT_DIR}/versions.txt"
 
 echo
-echo "部署完成。公网验收： http://115.175.44.10:8080/docs"
-echo "若本机 /docs 非 200，请执行： systemctl status neckmon-api; tail -n 50 /var/log/neckmon/api.error.log"
+if systemctl is-active --quiet neckmon-api; then
+  echo "部署完成，neckmon-api 处于 active。公网验收： http://115.175.44.10:8080/docs"
+else
+  echo "!! neckmon-api 未处于 active，部署未成功，请排查："
+  echo "   systemctl status neckmon-api --no-pager -l"
+  echo "   tail -n 80 /var/log/neckmon/api.error.log"
+  exit 1
+fi
