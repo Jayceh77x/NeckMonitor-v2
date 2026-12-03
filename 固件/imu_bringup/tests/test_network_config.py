@@ -81,6 +81,28 @@ class NetworkConfigTests(unittest.TestCase):
             config.generate(self.env,self.out)
         self.assertNotIn('private-device-secret',str(result.exception))
 
+    def test_ble_cloud_build_does_not_require_a_hardcoded_ssid(self):
+        self.env.write_text(
+            'BLE_PROV_POP=fixture-PoP_11\nIOTDA_HOST=example.invalid\n'
+            'IOTDA_DEVICE_ID=test-001\nIOTDA_DEVICE_SECRET=test-secret\n', encoding='utf-8')
+        config.generate(self.env, self.out, ble=True)
+        header = self.out.read_text()
+        self.assertIn('#define NETWORK_BLE_CONFIGURED 1', header)
+        self.assertIn('#define NETWORK_CONFIGURED 0', header)
+        self.assertIn('#define IOTDA_CONFIGURED 1', header)
+        self.assertNotIn('fixture-PoP_11', header)
+        with self.assertRaisesRegex(ValueError, 'IoTDA requires WIFI_SSID'):
+            config.generate(self.env, self.out)
+
+    def test_ble_rejects_missing_or_invalid_setup_code(self):
+        for value in ('', 'short', 'invalid with spaces'):
+            with self.subTest(length=len(value)):
+                self.env.write_text('BLE_PROV_POP=' + value, encoding='utf-8')
+                with self.assertRaisesRegex(ValueError, 'BLE_PROV_POP must contain') as result:
+                    config.generate(self.env, self.out, ble=True)
+                if value:
+                    self.assertNotIn(value, str(result.exception))
+
     def test_bench_reports_require_explicit_boolean_opt_in(self):
         config.generate(self.env, self.out)
         self.assertIn('#define BENCH_REPORT_ENABLED 0', self.out.read_text())

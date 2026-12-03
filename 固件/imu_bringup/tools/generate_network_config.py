@@ -40,10 +40,13 @@ def c_literal(value):
     return '"' + ''.join(f'\\{byte:03o}' for byte in value.encode('utf-8')) + '"'
 
 
-def generate(env_path, output_path):
+def generate(env_path, output_path, ble=False):
     values = load_values(env_path)
     ssid, password = values.get('WIFI_SSID', ''), values.get('WIFI_PASSWORD', '')
     enabled = bool(ssid)
+    pop = values.get('BLE_PROV_POP', '') if ble else ''
+    if ble and not re.fullmatch(r'[A-Za-z0-9_-]{8,32}', pop):
+        raise ValueError('BLE_PROV_POP must contain 8-32 letters, digits, underscores or hyphens (value hidden)')
     if enabled:
         if not 1 <= len(ssid.encode('utf-8')) <= 32:
             raise ValueError('WIFI_SSID must contain 1-32 UTF-8 bytes (value hidden)')
@@ -61,7 +64,7 @@ def generate(env_path, output_path):
     if bench not in ('0', '1'):
         raise ValueError('BENCH_REPORT_ENABLED must be 0 or 1 (value hidden)')
     if iotda_enabled:
-        if not enabled:
+        if not (enabled or ble):
             raise ValueError('IoTDA requires WIFI_SSID and WIFI_PASSWORD (values hidden)')
         if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.-]{0,252}', host):
             raise ValueError('Invalid IOTDA_HOST hostname (value hidden)')
@@ -71,6 +74,8 @@ def generate(env_path, output_path):
             raise ValueError('Invalid IOTDA_DEVICE_SECRET length (value hidden)')
     content = ('// Generated private configuration. Do not copy to the repository.\n#pragma once\n'
                f'#define NETWORK_CONFIGURED {int(enabled)}\n'
+               f'#define NETWORK_BLE_CONFIGURED {int(ble)}\n'
+               f'#define NETWORK_BLE_POP {c_literal(pop)}\n'
                f'#define NETWORK_WIFI_SSID {c_literal(ssid)}\n'
                f'#define NETWORK_WIFI_PASSWORD {c_literal(password)}\n'
                f'#define NETWORK_NTP_SERVER {c_literal(server)}\n'
@@ -88,9 +93,10 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--env', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--ble', action='store_true')
     args = parser.parse_args()
     try:
-        generate(args.env, args.output)
+        generate(args.env, args.output, ble=args.ble)
     except (ValueError, OSError) as exc:
         # Do not print a traceback or configuration values.
         print(f'Network configuration failed: {exc}', file=sys.stderr)
