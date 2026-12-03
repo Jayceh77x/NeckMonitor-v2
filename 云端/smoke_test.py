@@ -1,6 +1,7 @@
 import os
 import sys
 import tempfile
+from datetime import timedelta
 
 sys.stdout.reconfigure(encoding="utf-8")
 
@@ -22,6 +23,7 @@ import time
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.services.stats import day_bounds, today_cst
 
 PASSED = []
 FAILED = []
@@ -274,6 +276,34 @@ with TestClient(app) as client:
     check("本地兜底重放后入库且文件清除",
           replayed == 1 and row is not None and row.bad_duration_s == 20 and not _spool_path().exists(),
           f"replayed={replayed}")
+
+    baseline_today = today_cst()
+    baseline_cases = (
+        ("BASELINE-COLD", [(1, 1000, 0), (3, 1600, 10)], 20, 0.0, False),
+        ("BASELINE-HIGH", [(1, 1000, 0), (3, 1600, 10), (14, 2200, 20)], 20, 100.0, True),
+        ("BASELINE-LOW", [(1, 1000, 0), (3, 1600, 10), (14, 2200, 20)], 5, -50.0, False),
+    )
+    for device_id, history, current_bad_s, deviation, should_remind in baseline_cases:
+        advice_path = f"/api/v1/advice?device_id={device_id}"
+        empty_advice = client.get(advice_path).json()["data"]
+        current_pitch = 2600 if current_bad_s == 20 else 2000
+        events = history + [(15, 5500, 60), (0, current_pitch, current_bad_s)]
+        for days_ago, pitch, bad_s in events:
+            day_start, _ = day_bounds(baseline_today - timedelta(days=days_ago))
+            response = client.post("/api/v1/events", json={
+                "device_id": device_id, "ts": day_start + 60, "session_id": "a1b2c3d4e5f6",
+                "posture_class": 1 if bad_s else 0, "pitch": pitch, "bad_duration_s": bad_s,
+            })
+            assert response.json()["code"] == 0, response.text
+        result = client.get(advice_path).json()["data"]
+        check(
+            f"个人基线 {device_id}",
+            result["advice_id"] == empty_advice["advice_id"]
+            and result["content"] != empty_advice["content"]
+            and result["evidence"]["baseline_deviation_pct"] == deviation
+            and ("高于个人近期参考线 22.0°" in result["content"]) == should_remind,
+            f"偏离 {result['evidence']['baseline_deviation_pct']}%",
+        )
 
     r = client.get("/openapi.json")
     has_summary = all(

@@ -146,6 +146,24 @@ def _upsert_daily_stat(db: Session, device_id: str, d: date, report: dict) -> No
         logger.exception("daily_stat 回填失败（不影响接口返回）")
 
 
+def get_personal_baseline(db: Session, device_id: str, today: date) -> tuple[float, float] | None:
+    """返回历史每日平均俯仰角的 P80，以及有佩戴记录日的不良时长均值。"""
+    pitches = []
+    bad_durations = []
+    for days_ago in range(1, settings.baseline_window_days + 1):
+        report = get_daily_report(db, device_id, today - timedelta(days=days_ago))
+        if report["total_s"] > 0:
+            pitches.append(report["avg_pitch"])
+            bad_durations.append(report["bad_total_s"])
+
+    if len(pitches) < 3:
+        return None
+
+    # ponytail: 稀疏上报只反映已记录事件的姿态分布，使用按日等权的经验分位数。
+    pitch_p80 = sorted(pitches)[math.ceil(len(pitches) * 0.8) - 1]
+    return max(0.0, pitch_p80), sum(bad_durations) / len(bad_durations)
+
+
 def get_trend(db: Session, device_id: str, days: int) -> dict:
     points = []
     series = []

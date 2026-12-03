@@ -12,27 +12,38 @@ logger = logging.getLogger(__name__)
 
 CST = timezone(timedelta(hours=8))
 EVAL_WINDOW_DAYS = 7
+NO_MONITORING_ADVICE = "今天还没有监测数据，请佩戴设备并保持连接，开始记录你的颈椎负荷。"
 
 
-def get_or_create_advice(db: Session, device_id: str) -> Advice:
+def get_advice_data(db: Session, device_id: str) -> dict:
     _backfill_due(db, device_id)
-    latest = db.execute(
-        select(Advice)
-        .where(Advice.device_id == device_id)
-        .order_by(Advice.created_at.desc(), Advice.id.desc())
-    ).scalars().first()
     today = stats.today_cst()
-    if latest is not None and latest.created_at is not None:
-        if (latest.created_at + timedelta(hours=8)).date() >= today:
-            return latest
-
     report = stats.get_daily_report(db, device_id, today)
-    text, level = _rule(report)
-    advice = Advice(device_id=device_id, advice_text=text, level=level, effect_pct=None)
-    db.add(advice)
+    personal_baseline = stats.get_personal_baseline(db, device_id, today) if report["total_s"] else None
+    pitch_threshold, baseline_mean = personal_baseline if personal_baseline is not None else (None, 0.0)
+
+    today_start, _ = stats.day_bounds(today)
+    start_utc = datetime.fromtimestamp(today_start, timezone.utc).replace(tzinfo=None)
+    advice = db.execute(
+        select(Advice)
+        .where(Advice.device_id == device_id, Advice.created_at >= start_utc)
+        .order_by(Advice.created_at.desc(), Advice.id.desc())
+        .limit(1)
+    ).scalars().first()
+    if advice is not None:
+        has_new_data = report["total_s"] > 0 and advice.advice_text == NO_MONITORING_ADVICE
+        if not has_new_data or advice.feedback_at is not None:
+            return _build_advice_data(advice, report, baseline_mean)
+
+    text, level = _rule(report, pitch_threshold)
+    if advice is None:
+        advice = Advice(device_id=device_id, effect_pct=None)
+        db.add(advice)
+    advice.advice_text = text
+    advice.level = level
     db.commit()
     db.refresh(advice)
-    return advice
+    return _build_advice_data(advice, report, baseline_mean)
 
 
 def _backfill_due(db: Session, device_id: str) -> None:
@@ -77,11 +88,7 @@ def _avg_bad_total_s(db: Session, device_id: str, days: list) -> float:
     return total / len(days)
 
 
-def build_advice_data(db: Session, advice: Advice) -> dict:
-    today = stats.today_cst()
-    report = stats.get_daily_report(db, advice.device_id, today)
-    baseline = stats.get_trend(db, advice.device_id, settings.baseline_window_days)["baseline"]
-    baseline_mean = baseline["bad_total_s_mean"]
+def _build_advice_data(advice: Advice, report: dict, baseline_mean: float) -> dict:
     if baseline_mean > 0:
         deviation_pct = round((report["bad_total_s"] - baseline_mean) / baseline_mean * 100, 1)
     else:
@@ -113,13 +120,13 @@ def build_advice_data(db: Session, advice: Advice) -> dict:
     }
 
 
-def _rule(report: dict):
+def _rule(report: dict, pitch_threshold: float | None):
     ratio = report["bad_ratio"]
     total_s = report["total_s"]
     avg_pitch = report["avg_pitch"]
 
     if total_s == 0:
-        return ("今天还没有监测数据，请佩戴设备并保持连接，开始记录你的颈椎负荷。", 0)
+        return NO_MONITORING_ADVICE, 0
 
     pct = round(ratio * 100)
     level = stats.risk_level_of(ratio)
@@ -132,6 +139,11 @@ def _rule(report: dict):
     else:
         text = f"今日不良姿态占比仅 {pct}%，保持得很好，请继续保持科学用颈习惯。"
 
-    if avg_pitch >= settings.advice_pitch_threshold:
+    if pitch_threshold is not None and avg_pitch > pitch_threshold:
+        text += (
+            f" 今日平均俯仰角 {avg_pitch / 100:.1f}°，高于个人近期参考线"
+            f" {pitch_threshold / 100:.1f}°。建议检查座椅高度与屏幕倾角。"
+        )
+    elif pitch_threshold is None and avg_pitch >= settings.advice_pitch_threshold:
         text += " 另外平均俯仰角偏大，建议检查座椅高度与屏幕倾角。"
     return text, level

@@ -6,7 +6,7 @@ from app.api.deps import ApiResponse, fail, ok
 
 from app.models import Advice
 from app.schemas import AdviceData, AdviceFeedback, Resp
-from app.services.advice import build_advice_data, get_or_create_advice
+from app.services.advice import get_advice_data
 
 router = APIRouter(prefix="/api/v1/advice", tags=["健康建议"])
 
@@ -22,8 +22,7 @@ def get_advice(
     resp: ApiResponse = Depends(),
 ):
     try:
-        advice = get_or_create_advice(resp.db, device_id)
-        return ok(AdviceData(**build_advice_data(resp.db, advice)).model_dump(mode="json"))
+        return ok(AdviceData(**get_advice_data(resp.db, device_id)).model_dump(mode="json"))
     except Exception:
         return fail(5004, "建议生成失败，请稍后重试")
 
