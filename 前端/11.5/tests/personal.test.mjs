@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import vm from 'node:vm'
+import test from 'node:test'
+import { ref, computed } from 'vue'
+
+const apiSource = readFileSync(new URL('../src/api.js', import.meta.url), 'utf8')
+function apiContext(env, fetch) {
+  const context = vm.createContext({ env, fetch, AbortController, setTimeout, clearTimeout })
+  vm.runInContext(apiSource.replaceAll('import.meta.env', 'env').replaceAll('export ', '') +
+    '\nglobalThis.result = { api, isMock, DEVICE_ID, settleAll }', context)
+  return context.result
+}
+
+test('explicit demo; missing API never silently reads samples', async () => {
+  let calls = []
+  const fetch = async url => { calls.push(url); return { ok: true, json: async () => ({ code: 0, data: {} }) } }
+  const missing = apiContext({}, fetch)
+  await assert.rejects(missing.api.getDaily(), /VITE_DEVICE_ID/)
+  await assert.rejects(missing.api.getGroupOverview(), /VITE_API_BASE/)
+  assert.deepEqual(calls, [])
+  const demo = apiContext({ VITE_DEMO_MODE: 'true' }, fetch)
+  await demo.api.getDaily()
+  assert.equal(demo.isMock, true)
+  assert.deepEqual(calls, ['/mock/report-daily.json'])
+})
+
+test('unconfigured personal requests settle as visible errors', async () => {
+  const client = apiContext({}, async () => { throw new Error('unexpected fetch') })
+  const result = await client.settleAll({ daily: client.api.getDaily(), trend: client.api.getTrend(),
+    advice: client.api.getAdvice(), device: client.api.getDeviceStatus() })
+  assert.equal(Object.keys(result.errors).length, 4)
+  assert.equal(Object.keys(result.data).length, 0)
+})
+
+test('trend summary uses pooled seconds and distinguishes missing from zero coverage', async () => {
+  const data = { days: 3, points: [{ total_s: 60, bad_s: 30 }, { total_s: 540, bad_s: 30 },
+    { total_s: 0, bad_s: 0 }] }
+  const client = apiContext({ VITE_API_BASE: 'http://localhost', VITE_DEVICE_ID: 'test' },
+    async () => ({ ok: true, json: async () => ({ code: 0, data }) }))
+  const summary = async () => (await client.api.getTrend('test', data.days)).periodSummary
+  assert.deepEqual({ ...await summary() }, { monitoredDays: 2, totalSeconds: 600, badSeconds: 60, badRatio: 0.1 })
+  data.points = [{ total_s: 0, bad_s: 0 }]
+  assert.equal(await summary(), null)
+  data.days = 1
+  assert.deepEqual({ ...await summary() }, { monitoredDays: 0, totalSeconds: 0, badSeconds: 0, badRatio: null })
+  data.points = [null]
+  assert.equal(await summary(), null)
+})
+
+test('configured device is encoded; API failure never falls back', async () => {
+  const calls = []
+  const client = apiContext({ VITE_API_BASE: 'http://offline.invalid/', VITE_DEVICE_ID: 'smoke &1' }, async url => {
+    calls.push(url)
+    throw new Error('disconnected')
+  })
+  await assert.rejects(client.api.getDaily(), /disconnected/)
+  assert.equal(client.isMock, false)
+  assert.deepEqual(calls, ['http://offline.invalid/api/v1/report/daily?device_id=smoke%20%261'])
+})
+
+const source = readFileSync(new URL('../src/components/PersonalView.vue', import.meta.url), 'utf8')
+function personal() {
+  let fail = false
+  let total = 60
+  let status = { latest_ts: Date.now() / 1000, latest_posture_class: 2 }
+  let tick, unmount, cleared = false
+  const client = apiContext({}, async () => {})
+  const resolve = value => fail ? Promise.reject(new Error('disconnected')) : Promise.resolve(value)
+  const context = vm.createContext({ ref, computed, Date, isMock: false, DEVICE_ID: 'smoke-iotda',
+    settleAll: client.settleAll,
+    api: { getDaily: () => resolve({ total_s: total, risk_level: 0 }), getTrend: () => resolve({}),
+      getAdvice: () => resolve({}), getDeviceStatus: () => resolve(status) },
+    onMounted: () => {}, onBeforeUnmount: callback => { unmount = callback },
+    setInterval: callback => { tick = callback; return 1 }, clearInterval: () => { cleared = true },
+    formatDateCN: x => x,
+  })
+  vm.runInContext(source.split('<script setup>')[1].split('</script>')[0]
+    .replace(/^import .*$/gm, '') + '\nglobalThis.view = { loadAll, daily, device, monitored, headDown, ratio, dataState, now, updatedAt, partialErrors }', context)
+  return { view: context.view, setFail: x => { fail = x }, setTotal: x => { total = x },
+    setStatus: x => { status = x }, unmount: () => unmount(), get cleared() { return cleared } }
+}
+
+test('no data / not worn / expired / zero effective wear are distinct', async () => {
+  const p = personal(), v = p.view
+  assert.equal(v.dataState.value, '读取中')
+  await v.loadAll()
+  assert.equal(v.dataState.value, '良好')
+  p.setTotal(0)
+  await v.loadAll()
+  assert.equal(v.dataState.value, '无有效佩戴')
+  p.setStatus({ latest_ts: Date.now() / 1000, latest_posture_class: 3 })
+  await v.loadAll()
+  assert.equal(v.dataState.value, '当前未佩戴')
+  v.now.value += 301000
+  assert.equal(v.dataState.value, '上报已过期')
+  p.setStatus({ latest_ts: null })
+  await v.loadAll()
+  assert.equal(v.dataState.value, '尚无上报')
+})
+
+test('new report refreshes without remount; failure retains values and read timestamps', async () => {
+  const p = personal(), v = p.view
+  await v.loadAll()
+  p.setTotal(120)
+  await v.loadAll()
+  assert.equal(v.daily.value.total_s, 120)
+  const saved = v.daily.value, stamp = v.updatedAt.value.daily
+  p.setFail(true)
+  await v.loadAll()
+  assert.equal(v.daily.value, saved)
+  assert.equal(v.updatedAt.value.daily, stamp)
+  assert.equal(Object.keys(v.partialErrors.value).length, 4)
+  assert.equal(v.dataState.value, '日报更新失败 · 保留值')
+  p.setFail(false)
+  p.setTotal(180)
+  await v.loadAll()
+  assert.equal(v.daily.value.total_s, 180)
+  p.unmount()
+  assert.equal(p.cleared, true)
+})
+
+test('template identifies API provenance and successful read times', () => {
+  assert.match(source, /来源未经真机核验（可能为合成上报）/)
+  assert.match(source, /最近成功读取/)
+  assert.match(source, /15000/)
+})
+
+test('personal demo totals, chart series and timestamp agree', () => {
+  const fixture = name => JSON.parse(readFileSync(new URL(`../public/mock/${name}.json`, import.meta.url), 'utf8')).data
+  const daily = fixture('report-daily')
+  const device = fixture('device-status')
+  const trend = fixture('report-trend')
+  assert.equal(daily.total_s, 60)
+  assert.equal(daily.hourly.reduce((sum, row) => sum + row.bad_s, 0), 15)
+  assert.equal(daily.bad_total_s, 15)
+  assert.equal(daily.bad_ratio, .25)
+  assert.equal(daily.device_id, device.device_id)
+  assert.equal(daily.date, device.last_seen.slice(0, 10))
+  assert.equal(device.latest_ts * 1000, Date.parse(device.last_seen))
+  assert.equal(trend.series.at(-1).bad_total_s, daily.bad_total_s)
+  assert.equal(trend.points.at(-1).total_s, daily.total_s)
+})

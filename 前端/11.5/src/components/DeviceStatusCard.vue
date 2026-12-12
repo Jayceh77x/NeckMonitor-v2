@@ -12,7 +12,8 @@ import { formatRelative, isToday, formatClock, formatDateCN } from '../utils/for
  * 最高频的装饰之一，而且它不传达任何比「绿点」更多的信息。
  */
 const props = defineProps({
-  device: { type: Object, required: true }
+  device: { type: Object, required: true },
+  statusText: { type: String, default: '' }
 })
 
 /**
@@ -71,10 +72,10 @@ const relativeHint = computed(() => {
     <div class="device-row">
       <span
         class="dot"
-        :class="device.online ? 'on' : 'off'"
-        :aria-label="device.online ? '设备在线' : '设备离线'"
+        :class="!statusText && device.online ? 'on' : 'off'"
+        aria-hidden="true"
       ></span>
-      <span class="device-status">{{ device.online ? '在线' : '离线' }}</span>
+      <span class="device-status">{{ statusText || (device.online ? '在线' : '离线') }}</span>
       <span class="device-id num" :title="device.device_id">{{ device.device_id }}</span>
     </div>
 
@@ -106,7 +107,7 @@ const relativeHint = computed(() => {
       <div class="metric">
         <span class="metric-label">最后上报</span>
         <span class="metric-value num time">{{ lastSeenText }}</span>
-        <span v-if="relativeHint" class="metric-hint">{{ relativeHint }}</span>
+        <span v-if="relativeHint && !statusText" class="metric-hint">{{ relativeHint }}</span>
       </div>
     </div>
   </div>

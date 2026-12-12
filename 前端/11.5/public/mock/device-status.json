@@ -6,6 +6,8 @@
     "online": true,
     "battery": 87,
     "fw_ver": "0.1.0",
-    "last_seen": "2026-11-08T21:40:00+08:00"
+    "last_seen": "2026-11-08T21:40:00+08:00",
+    "latest_ts": 1794145200,
+    "latest_posture_class": 0
   }
 }
