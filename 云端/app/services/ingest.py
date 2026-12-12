@@ -2,7 +2,9 @@ import json
 import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from threading import RLock
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -15,6 +17,9 @@ from app.schemas import PostureProperties
 logger = logging.getLogger(__name__)
 
 CST = timezone(timedelta(hours=8))
+# ponytail: locks cover the current single-process API; use a shared lock before multi-worker deployment.
+_spool_lock = RLock()
+_replay_lock = RLock()
 
 
 class IngestResult:
@@ -28,18 +33,17 @@ def utc8_date_str(ts: int) -> str:
 
 
 def _ingest_payload(payload: dict) -> None:
-    """重放一条兜底报文。重放前删 dedup key：当初入库失败时 key 已写，不清会被去重挡住。"""
+    """重放绕过 Redis 去重，依靠 DB 唯一约束；失败由原待传存储保留。"""
     payload = dict(payload)
     device_id = payload.pop("device_id")
     product_id = payload.pop("product_id", None)
     props = PostureProperties.model_validate(payload)
-    get_redis().delete(f"dedup:evt:{device_id}:{props.ts}")
     with SessionLocal() as db:
-        ingest_event(db, device_id, props, product_id=product_id)
+        ingest_event(db, device_id, props, product_id=product_id, replay=True)
 
 
-def drain_event_queue() -> int:
-    """重放 Redis 兜底队列 queue:events（契约 §5）。失败条目由 ingest_event 重新入队，本次中止。"""
+def _drain_event_queue() -> int:
+    """失败条目只由重放方恢复一次；Redis 恢复失败则保存在本地。"""
     r = get_redis()
     replayed = 0
     while True:
@@ -50,7 +54,9 @@ def drain_event_queue() -> int:
             _ingest_payload(json.loads(raw))
             replayed += 1
         except Exception:
-            logger.exception("queue:events 重放失败，剩余条目留待下次")
+            if not r.rpush("queue:events", raw):
+                _spool_append_raw(raw)
+            logger.exception("queue:events 重放失败，当前条目已保留，剩余条目留待下次")
             return replayed
 
 
@@ -59,40 +65,50 @@ def _spool_path() -> Path:
 
 
 def _spool_append(payload: dict) -> None:
-    """Redis 也不可用时的最后兜底：append-only 本地 jsonl，绝不能让事件静默丢失。"""
-    path = _spool_path()
-    try:
-        if path.parent != Path("."):
-            path.parent.mkdir(parents=True, exist_ok=True)
+    _spool_append_raw(json.dumps(payload, ensure_ascii=False))
+
+
+def _spool_append_raw(raw: str) -> None:
+    # Append and snapshot rotation share a short lock; DB replay never blocks producers.
+    with _spool_lock:
+        path = _spool_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(payload, ensure_ascii=False) + "\n")
-        logger.error("DB 与 Redis 均不可用，事件已写入本地兜底文件: %s", path)
-    except Exception:
-        logger.exception("本地兜底文件写入失败，本条事件无法保存: device=%s", payload.get("device_id"))
+            f.write(raw + "\n")
 
 
-def _spool_rewrite(lines: list) -> None:
-    path = _spool_path()
-    try:
-        if not lines:
-            path.unlink(missing_ok=True)
-            return
-        tmp = path.with_name(path.name + ".tmp")
-        tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        tmp.replace(path)
-    except Exception:
-        logger.exception("本地兜底文件重写失败: %s", path)
+def _spool_rewrite(path: Path, lines: list) -> None:
+    # Only rewrite the detached snapshot, never the live append file.
+    if not lines:
+        path.unlink(missing_ok=True)
+        return
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def drain_event_queue() -> int:
+    with _replay_lock:
+        return _drain_event_queue()
 
 
 def drain_spool() -> int:
-    """重放本地兜底文件。失败条目已被 ingest_event 重新入队/入文件，这里只保留未处理的剩余行。"""
+    with _replay_lock:
+        return _drain_spool()
+
+
+def _drain_spool() -> int:
     path = _spool_path()
-    if not path.exists():
-        return 0
+    pending = path.with_name(path.name + ".pending")
+    with _spool_lock:
+        if not pending.exists():
+            if not path.exists():
+                return 0
+            path.replace(pending)
     try:
-        lines = [l for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+        lines = [line for line in pending.read_text(encoding="utf-8").splitlines() if line.strip()]
     except Exception:
-        logger.exception("本地兜底文件读取失败: %s", path)
+        logger.exception("本地兜底快照读取失败: %s", pending)
         return 0
     replayed = 0
     for idx, line in enumerate(lines):
@@ -100,22 +116,23 @@ def drain_spool() -> int:
             _ingest_payload(json.loads(line))
             replayed += 1
         except Exception:
-            logger.exception("本地兜底重放失败于第 %d 行，剩余 %d 行留待下次", idx + 1, len(lines) - idx - 1)
-            _spool_rewrite(lines[idx + 1:])
+            logger.exception("本地兜底重放失败于第 %d 行，当前及剩余行留待下次", idx + 1)
+            _spool_rewrite(pending, lines[idx:])
             return replayed
-    _spool_rewrite([])
+    _spool_rewrite(pending, [])
     return replayed
 
 
 def replay_pending_events() -> int:
     """启动与运行期共用：Redis 队列 + 本地文件双通道重放。"""
-    return drain_event_queue() + drain_spool()
+    with _replay_lock:
+        return drain_event_queue() + drain_spool()
 
 
-def ingest_event(db: Session, device_id: str, props: PostureProperties, product_id=None) -> IngestResult:
+def ingest_event(db: Session, device_id: str, props: PostureProperties, product_id=None, *, replay=False) -> IngestResult:
     r = get_redis()
     dedup_key = f"dedup:evt:{device_id}:{props.ts}"
-    if r.set_nx(dedup_key, settings.dedup_ttl_s) is False:
+    if not replay and r.set_nx(dedup_key, settings.dedup_ttl_s) is False:
         return IngestResult(None, deduped=True)
 
     payload = {"device_id": device_id, "product_id": product_id, **props.model_dump()}
@@ -147,12 +164,21 @@ def ingest_event(db: Session, device_id: str, props: PostureProperties, product_
             device.fw_ver = props.fw_ver
         device.last_seen_at = datetime.now(timezone.utc).replace(tzinfo=None)
         db.commit()
-    except IntegrityError:
+    except Exception as exc:
         db.rollback()
-        logger.info("事件已存在，DB 唯一约束去重: %s", dedup_key)
-        return IngestResult(None, deduped=True)
-    except Exception:
-        db.rollback()
+        if isinstance(exc, IntegrityError):
+            # Only a confirmed (device_id, ts) collision is a successful replay.
+            try:
+                existing = db.scalar(select(PostureEvent.id).where(
+                    PostureEvent.device_id == device_id, PostureEvent.ts == props.ts))
+            except Exception:
+                db.rollback()
+                existing = None
+            if existing is not None:
+                logger.info("事件已存在，DB 唯一约束去重: %s", dedup_key)
+                return IngestResult(None, deduped=True)
+        if replay:
+            raise
         if r.rpush("queue:events", json.dumps(payload, ensure_ascii=False)):
             logger.exception("事件落库失败，已写入兜底队列 queue:events")
         else:
@@ -173,7 +199,8 @@ def ingest_event(db: Session, device_id: str, props: PostureProperties, product_
                 })
             r.hincrby(sess_key, "bad_duration_s", props.bad_duration_s)
             r.expire(sess_key, settings.session_ttl_s)
-        r.delete(f"cache:report:daily:{device_id}:{utc8_date_str(props.ts)}")
+        # A session/report window can change adjacent days as well as the timestamp day.
+        r.delete_pattern(f"cache:report:daily:{device_id}:*")
     except Exception:
         logger.debug("Redis 侧状态更新失败（已降级为 no-op）")
 
