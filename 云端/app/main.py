@@ -7,7 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import advice, device, events, group, iotda, report
+from app.api import advice, device, events, group, iotda, report, session_review
 from app.api.deps import ok
 from app.cache import get_redis
 from app.config import settings
@@ -103,5 +103,5 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
     )
 
 
-for module in (iotda, events, report, advice, device, group):
+for module in (iotda, events, report, advice, device, group, session_review):
     app.include_router(module.router)

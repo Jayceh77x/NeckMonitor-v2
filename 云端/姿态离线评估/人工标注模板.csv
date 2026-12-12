@@ -1,0 +1,6 @@
+start_s,end_s,state,note
+,,upright,填写佩戴平视开始与结束
+,,uncertain,填写动作过渡或无法确认的区间
+,,low_head,填写低头到位与开始离开低头的时间
+,,upright,填写恢复平视开始与结束
+,,not_worn,填写完全摘下与本次可判定的结束时间

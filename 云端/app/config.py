@@ -1,3 +1,4 @@
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,6 +17,14 @@ class Settings(BaseSettings):
 
     baseline_window_days: int = 14
     advice_pitch_threshold: int = 3000
+    posture_ai_mode: str = "off"
+    deepseek_api_key: SecretStr = SecretStr("")
+    deepseek_model: str = "deepseek-flash"
+    deepseek_advice_device_ids: str = ""
+    session_review_enabled: bool = False
+    session_review_password: SecretStr = SecretStr("")
+    session_review_device_ids: str = ""
+    session_review_evidence_dir: str = ""
     event_spool_path: str = "./queue_events.jsonl"
     queue_replay_interval_s: int = 60
 

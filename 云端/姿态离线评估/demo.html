@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>挂脖终端 · 姿态回放</title>
+<style>
+  :root {
+    color-scheme: light;
+    font: 16px/1.55 "Microsoft YaHei UI", "PingFang SC", sans-serif;
+    color: #16293e; background: #edf3f7;
+    --paper: #f9fbfd; --muted: #486078; --line: #c2d2df; --signal: #00736c;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; }
+  main { width: min(1050px, 100% - 40px); margin: 52px auto; }
+  h1 { font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.16; margin: 0; }
+  h2 { font-size: 1.25rem; margin: 0; }
+  p { margin: .45em 0; }
+  header p, .quiet { color: var(--muted); }
+  form, article { background: var(--paper); padding: 24px; border: 1px solid var(--line); }
+  form { margin: 25px 0 18px; display: grid; gap: 12px; justify-items: start; }
+  input[type="file"] { max-width: 100%; }
+  button { background: #00645e; color: white; padding: 9px 18px; border: 0; font: inherit; border-radius: 4px; }
+  button:disabled { opacity: .6; }
+  :focus-visible { outline: 3px solid #206eb1; outline-offset: 3px; }
+  #status { min-height: 1.6em; }
+  .summary { display: flex; flex-wrap: wrap; gap: 16px 30px; padding: 12px 0; margin: 8px 0 10px; border-block: 1px solid var(--line); }
+  .summary div { min-width: 100px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  canvas { width: 100%; height: 262px; display: block; }
+  .timeline { padding: 0 12px 0 47px; }
+  #cursor { accent-color: #00645e; width: 100%; margin: 8px 0; }
+  #detail { display: block; min-height: 2.2em; font-variant-numeric: tabular-nums; }
+  #legend { display: flex; flex-wrap: wrap; gap: 6px 16px; list-style: none; padding: 0; font-size: .87rem; }
+  .dot { display: inline-block; width: .7em; height: .7em; margin-right: .35em; }
+  #advice { border-top: 1px solid var(--line); padding-top: 12px; }
+  @media (max-width: 540px) {
+    main { width: calc(100% - 24px); margin: 25px auto; }
+    form, article { padding: 14px; }
+    .summary { gap: 8px 15px; }
+  }
+</style>
+<main>
+  <header>
+    <h1>挂脖终端姿态回放</h1>
+    <p>上传本次 USB 串口录制，查看横滚角与连续偏转的时间轴。</p>
+  </header>
+  <form id="upload">
+    <label for="capture">录制文件「连续动作.csv」</label>
+    <input id="capture" type="file" accept=".csv,text/csv" required>
+    <label><input id="use-advice" type="checkbox"> 请求模型建议（发送脱敏统计至已配置服务）</label>
+    <button>上传并分析</button>
+  </form>
+  <p id="status" role="status" class="quiet"></p>
+  <article id="result" hidden>
+    <h2>录制时间轴</h2>
+    <p class="quiet">来源为真人佩戴 USB 归档。动作提示用于对照，实际动作及佩戴状态仍待标注。</p>
+    <dl class="summary">
+      <div><dt>采样帧</dt><dd id="frames"></dd></div>
+      <div><dt>录制跨度</dt><dd id="duration"></dd></div>
+      <div><dt>最长连续偏转（假定佩戴）</dt><dd id="longest"></dd></div>
+      <div><dt>30 秒观察线</dt><dd id="line"></dd></div>
+    </dl>
+    <canvas id="plot" role="img" aria-label="第一条轨道显示佩戴参考下的横滚角变化，第二条显示连续偏转时间，灰色竖线为提示。用滑块读取任一时刻。"></canvas>
+    <div class="timeline">
+      <label for="cursor">查看录制时刻</label>
+      <input id="cursor" type="range" min="0" value="0">
+      <output id="detail" for="cursor"></output>
+    </div>
+    <ul id="legend" aria-label="动作提示时刻"></ul>
+    <p id="advice"></p>
+  </article>
+</main>
+<script>
+  const get = id => document.getElementById(id);
+  const canvas = get("plot");
+  const status = get("status");
+  const colors = ["#406182", "#88712a", "#7f3970", "#24547a", "#a45128"];
+  const adviceSource = {
+    not_requested: "本次未请求模型建议。",
+    disabled: "模型服务未启用。",
+    not_configured: "服务端尚未配置 DeepSeek API Key，规则结果已显示。",
+    configuration_error: "模型服务配置无效，规则结果已显示。",
+    timeout: "DeepSeek 请求超时，规则结果已显示。",
+    request_failed: "模型请求失败或返回格式无效，规则结果已显示。",
+    mock: "模拟模型建议",
+    deepseek: "DeepSeek 官方 API 建议",
+  };
+  let report;
+
+  function draw() {
+    if (!report || get("result").hidden) return;
+    const points = report.analysis.points;
+    const last = points.at(-1).t;
+    const selected = points[Number(get("cursor").value)];
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    const scale = window.devicePixelRatio || 1;
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+    const ctx = canvas.getContext("2d");
+    ctx.scale(scale, scale);
+    ctx.font = "12px Microsoft YaHei UI, sans-serif";
+    const x = t => 47 + (w - 59) * t / last;
+    const dropout = points.map(p => p.drop).filter(Number.isFinite);
+    const topMax = Math.max(100, Math.ceil(Math.max(...dropout) / 10) * 10);
+    const topMin = Math.min(-10, Math.floor(Math.min(...dropout) / 10) * 10);
+    const limit = Math.max(30, report.analysis.longest_conditional_s);
+    const top = v => 120 - 92 * (v - topMin) / (topMax - topMin);
+    const bottom = v => 234 - 71 * v / limit;
+
+    function line(x0, y0, x1, y1, color, pattern = []) {
+      ctx.strokeStyle = color;
+      ctx.setLineDash(pattern);
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    function grid(y, label, from = x(0), to = x(last), dashed = false) {
+      ctx.fillStyle = "#486078";
+      ctx.fillText(label, 3, y + 4);
+      line(from, y, to, y, dashed ? "#a47921" : "#c2d2df", dashed ? [5, 4] : []);
+    }
+    function series(key, y, color) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      let started = false;
+      for (const p of points) {
+        if (p[key] === null) {
+          started = false;
+          continue;
+        }
+        if (started) ctx.lineTo(x(p.t), y(p[key]));
+        else ctx.moveTo(x(p.t), y(p[key]));
+        started = true;
+      }
+      ctx.stroke();
+      ctx.lineWidth = 1;
+    }
+    ctx.fillStyle = "#16293e";
+    ctx.fillText("横滚角下降", x(0), 15);
+    ctx.fillText("连续偏转（假定佩戴）", x(0), 145);
+    grid(top(topMax), topMax + "°");
+    grid(top(0), "0°");
+    grid(top(15), "15°", x(0), x(last), true);
+    grid(bottom(0), "0 s");
+    grid(bottom(30), "30 s", x(0), x(last), true);
+    report.prompts.forEach((item, i) => {
+      line(x(item.start_s), 23, x(item.start_s), 234, colors[i], [2, 5]);
+      ctx.fillStyle = colors[i];
+      ctx.fillText(Math.round(item.start_s) + " s", x(item.start_s), 253);
+    });
+    series("drop", top, "#00736c");
+    series("continuous", bottom, "#7f3970");
+    line(x(selected.t), 23, x(selected.t), 234, "#16293e");
+    const currentPrompt = report.prompts.findLast(item => item.start_s <= selected.t);
+    const angle = selected.drop === null ? "角度暂不可判" : "横滚角下降 " + selected.drop.toFixed(1) + "°";
+    const duration = selected.continuous === null ? "未确认连续偏转" : "连续偏转 " + selected.continuous.toFixed(2) + " 秒";
+    get("detail").textContent = selected.t.toFixed(2) + " 秒 · 提示「" + currentPrompt.prompt + "」 · " + angle + " · " + duration;
+  }
+
+  get("cursor").addEventListener("input", draw);
+  new ResizeObserver(draw).observe(canvas);
+
+  function showResult(result) {
+    report = result;
+    const analysis = result.analysis;
+    get("frames").textContent = result.frames;
+    get("duration").textContent = analysis.points.at(-1).t.toFixed(2) + " 秒";
+    get("longest").textContent = analysis.longest_conditional_s.toFixed(2) + " 秒";
+    get("line").textContent = analysis.observation_line_met ? "已达到" : "未达到";
+    get("cursor").max = analysis.points.length - 1;
+    get("cursor").value = Math.max(0, analysis.points.findIndex(point => point.drop !== null));
+    get("legend").replaceChildren(...result.prompts.map((item, i) => {
+      const entry = document.createElement("li");
+      const mark = document.createElement("span");
+      mark.className = "dot";
+      mark.style.background = colors[i];
+      entry.append(mark, Math.round(item.start_s) + " 秒 " + item.prompt);
+      return entry;
+    }));
+    get("advice").textContent = adviceSource[result.advice.status] +
+      (result.advice.text ? "：" + result.advice.text : "");
+    get("result").hidden = false;
+    draw();
+  }
+
+  const snapshot = get("embedded-recording");
+  if (snapshot) {
+    get("upload").hidden = true;
+    document.querySelector("header p").textContent = "已验收录制的只读回放。拖动滑块查看每一帧。";
+    showResult(JSON.parse(snapshot.textContent));
+  }
+
+  get("upload").addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = event.currentTarget.querySelector("button");
+    const file = get("capture").files[0];
+    if (!file) return;
+    button.disabled = true;
+    get("result").hidden = true;
+    status.textContent = "正在上传并分析…";
+    try {
+      const response = await fetch("/analyze", {
+        method: "POST",
+        headers: {"Content-Type": "text/csv", "X-Request-Advice": get("use-advice").checked ? "1" : "0"},
+        body: file,
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      showResult(result);
+      status.textContent = "录制已分析。";
+    } catch (error) {
+      status.textContent = error.message || "上传失败，请检查本机服务。";
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>
+</html>
