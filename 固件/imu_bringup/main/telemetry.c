@@ -3,6 +3,7 @@
 #include "iotda.h"
 #include "network.h"
 #include "network_config.h"
+#include "power.h"
 
 #include <fcntl.h>
 #include <inttypes.h>
@@ -65,6 +66,9 @@ static void telemetry_task(void *arg)
         char commands[16];
         ssize_t count = serial_ready ? read(STDIN_FILENO, commands, sizeof(commands)) : -1;
         for (ssize_t i = 0; i < count; ++i) {
+            if (commands[i] == 'v' || commands[i] == 'V') { power_set_diagnostics(true); continue; }
+            if (commands[i] == 'q' || commands[i] == 'Q') { power_set_diagnostics(false); continue; }
+            if (commands[i] == 'p' || commands[i] == 'P') { power_print_status(); continue; }
             if (commands[i] != 's' && commands[i] != 'S') continue;
             if (BENCH_REPORT_ENABLED && have_rate_store) {
                 requested = true;
@@ -84,7 +88,7 @@ static void telemetry_task(void *arg)
                      now_us >= snapshot.last_us && now_us - snapshot.last_us <= 200000;
         if (ready && !was_ready) ESP_LOGI(TAG, "WINDOW READY: 101 samples covering 5 seconds; bench only");
         was_ready = ready;
-        if (ready && now_us - last_stats_us >= 5000000) {
+        if (ready && power_diagnostics_enabled() && now_us - last_stats_us >= 5000000) {
             last_stats_us = now_us;
             ESP_LOGI(TAG, "WINDOW n=%u span_us=%" PRId64 " pitch=%d roll=%d motion_var=%d variance_g2=%.9f",
                      snapshot.samples, snapshot.last_us - snapshot.first_us,
@@ -92,15 +96,17 @@ static void telemetry_task(void *arg)
         }
         if (waiting_ack && iotda_properties_acked(pending_id)) {
             waiting_ack = false;
-            next_shadow_us = now_us + 1000000;
+            next_shadow_us = power_diagnostics_enabled() ? now_us + 1000000 : 0;
             shadow_deadline_us = now_us + 20000000;
             query_attempts = 0;
-            ESP_LOGI(TAG, "REPORT PUBACK CONFIRMED msg_id=%d; checking reported shadow next", pending_id);
+            ESP_LOGI(TAG, "REPORT PUBACK CONFIRMED msg_id=%d; shadow_diagnostics=%d; not a backend receipt",
+                     pending_id, power_diagnostics_enabled());
         }
         if (waiting_ack && now_us >= ack_deadline_us) {
             waiting_ack = false;
             ESP_LOGW(TAG, "REPORT ACK TIMEOUT msg_id=%d; queued delivery uncertain; no automatic duplicate", pending_id);
         }
+        if (next_shadow_us && !power_diagnostics_enabled()) next_shadow_us = 0;
         if (next_shadow_us && now_us >= shadow_deadline_us) {
             next_shadow_us = 0;
             ESP_LOGW(TAG, "SHADOW diagnostic deadline reached; no saved-property claim");
@@ -155,7 +161,7 @@ static void telemetry_task(void *arg)
                 }
             }
         }
-        vTaskDelay(pdMS_TO_TICKS(100));
+        vTaskDelay(pdMS_TO_TICKS(power_is_eco() ? 250 : 100));
     }
 }
 

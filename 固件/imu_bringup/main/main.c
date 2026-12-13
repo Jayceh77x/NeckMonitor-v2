@@ -13,6 +13,7 @@
 #include "posture.h"
 #include "network.h"
 #include "telemetry.h"
+#include "power.h"
 
 // XIAO ESP32-C3: D4 = GPIO6 (SDA), D5 = GPIO7 (SCL).
 #define IMU_SDA GPIO_NUM_6
@@ -95,6 +96,11 @@ void app_main(void)
 {
     // Allow the USB console to attach before printing startup diagnostics.
     vTaskDelay(pdMS_TO_TICKS(2000));
+    esp_err_t power_err = power_start();
+    if (power_err != ESP_OK) {
+        ESP_LOGE(TAG, "Power setup failed: %s; power saving not verified", esp_err_to_name(power_err));
+        power_set_diagnostics(true);
+    }
     esp_err_t network_err = network_start();
     if (network_err != ESP_OK) {
         ESP_LOGW(TAG, "Network startup failed: %s; continuing IMU test", esp_err_to_name(network_err));
@@ -143,6 +149,9 @@ void app_main(void)
     posture_t posture;
     posture_init(&posture);
     int64_t last_hint_us = 0;
+    int64_t previous_sample_us = 0, interval_min_us = INT64_MAX, interval_max_us = 0;
+    int64_t stats_at_us = esp_timer_get_time();
+    uint32_t samples = 0, read_errors = 0, gaps = 0;
     // Keep 20 Hz acquisition ahead of background TLS certificate verification.
     vTaskPrioritySet(NULL, 4);
     TickType_t last_wake = xTaskGetTickCount();
@@ -162,6 +171,14 @@ void app_main(void)
                     gyro[i] = values[i + 3] * 0.00875f;
                 }
                 int64_t now_us = esp_timer_get_time();
+                ++samples;
+                if (previous_sample_us) {
+                    int64_t interval_us = now_us - previous_sample_us;
+                    if (interval_us < interval_min_us) interval_min_us = interval_us;
+                    if (interval_us > interval_max_us) interval_max_us = interval_us;
+                    if (interval_us > 75000 || interval_us <= 0) ++gaps;
+                }
+                previous_sample_us = now_us;
                 bool was_calibrated = posture.calibrated;
                 bool valid = posture_update(&posture, acc, gyro, now_us);
                 telemetry_feed(acc, posture.pitch_rel_deg, posture.roll_rel_deg, valid, now_us);
@@ -170,19 +187,20 @@ void app_main(void)
                              posture.gyro_bias[0], posture.gyro_bias[1], posture.gyro_bias[2],
                              posture.zero_pitch_deg, posture.zero_roll_deg);
                 }
-                if (now_us - last_hint_us >= INT64_C(1000000)) {
+                bool diagnostics = power_diagnostics_enabled();
+                if (now_us - last_hint_us >= (diagnostics ? INT64_C(1000000) : INT64_C(5000000))) {
                     last_hint_us = now_us;
                     if (!posture.calibrated) {
                         ESP_LOGI(TAG, "CALIBRATING: keep STILL %u/%d seconds (reset if moved)",
                                  posture.samples ? (unsigned)((now_us - posture.window_start_us) / 1000000) : 0,
                                  POSTURE_CAL_SECONDS);
-                    } else if (valid) {
+                    } else if (valid && diagnostics) {
                         ESP_LOGI(TAG, "TILT: pitch_rel=%+.2f roll_rel=%+.2f deg | sensor pitch=%+.2f roll=%+.2f | acc_usable=%d",
                                  posture.pitch_rel_deg, posture.roll_rel_deg, posture.pitch_deg,
                                  posture.roll_deg, posture.acc_usable);
                     }
                 }
-                printf("%" PRId64 ",%d,%d,%d,%d,%d,%d,%d,%d,%.3f,%.3f,%.3f,%.3f,%.4f,%.4f,%.4f,%.5f,%d\n",
+                if (diagnostics) printf("%" PRId64 ",%d,%d,%d,%d,%d,%d,%d,%d,%.3f,%.3f,%.3f,%.3f,%.4f,%.4f,%.4f,%.5f,%d\n",
                        now_us, values[0], values[1], values[2], values[3], values[4], values[5],
                        posture.calibrated, valid,
                        valid ? posture.pitch_deg : NAN, valid ? posture.roll_deg : NAN,
@@ -192,7 +210,16 @@ void app_main(void)
             }
         }
         if (err != ESP_OK) {
+            ++read_errors;
             ESP_LOGE(TAG, "Read failed: %s; check wiring", esp_err_to_name(err));
+        }
+        int64_t stats_now_us = esp_timer_get_time();
+        if (stats_now_us - stats_at_us >= INT64_C(30000000)) {
+            ESP_LOGI(TAG, "SAMPLE_STATS samples=%" PRIu32 " errors=%" PRIu32
+                     " min_us=%" PRId64 " max_us=%" PRId64 " gaps_over75ms=%" PRIu32,
+                     samples, read_errors, interval_min_us == INT64_MAX ? 0 : interval_min_us,
+                     interval_max_us, gaps);
+            stats_at_us = stats_now_us;
         }
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(50));
     }

@@ -24,7 +24,12 @@ if (Test-Path -LiteralPath $statePath) {
 if ($Stop) {
     if ($owned) {
         Stop-Process -Id $owned.ProcessId
-        Write-Output 'Live serial bridge stopped; COM14 will be released.'
+        Get-Process -Id $owned.ProcessId -ErrorAction SilentlyContinue | Wait-Process -Timeout 5
+        Write-Output 'Live serial bridge stopped; restoring firmware quiet mode on COM14.'
+        & $python -B $runner --quiet-only --port COM14
+        if ($LASTEXITCODE -ne 0) {
+            throw 'Bridge stopped, but firmware quiet mode was not confirmed. Check COM14 and USB before a power measurement.'
+        }
     } else { Write-Output 'No matching live serial bridge process is running.' }
     exit 0
 }

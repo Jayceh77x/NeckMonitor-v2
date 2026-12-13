@@ -2,14 +2,16 @@
 from datetime import datetime, timezone
 from contextlib import closing
 import importlib.util
+import itertools
 import json
 from pathlib import Path
 import sqlite3
 import sys
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
@@ -51,6 +53,62 @@ class BridgeTest(unittest.TestCase):
         with closing(sqlite3.connect(self.database)) as connection:
             connection.execute("INSERT INTO posture_event (" + ",".join(row) + ") VALUES (" + ",".join("?" for _ in row) + ")", list(row.values()))
             connection.commit()
+
+    def test_quiet_restore_waits_for_fragmented_ack_without_reset(self):
+        port = Mock()
+        port.write.return_value = 2
+        port.read.side_effect = [b"POWER DIAGNOSTICS=1\nPOWER DIAGNO", b"STICS=0; q=quiet\n"]
+        port.open.side_effect = lambda: self.assertEqual((port.dtr, port.rts), (False, False))
+        serial_module = SimpleNamespace(Serial=Mock(return_value=port), SerialException=OSError)
+        with patch.dict(sys.modules, serial=serial_module), \
+                patch.object(bridge_module.time, "monotonic", return_value=0):
+            bridge_module.restore_quiet("FAKE_ONLY")
+        self.assertEqual(port.port, "FAKE_ONLY")
+        serial_module.Serial.assert_called_once_with(port=None, baudrate=115200, timeout=0.2, write_timeout=1)
+        port.reset_input_buffer.assert_called_once()
+        port.write.assert_called_once_with(b"q\n")
+        port.flush.assert_called_once()
+        port.close.assert_called_once()
+
+    def test_quiet_restore_requires_ack_and_closes_port_on_timeout(self):
+        port = Mock()
+        port.write.return_value = 2
+        port.read.return_value = b"POWER DIAGNOSTICS=1\n"
+        serial_module = SimpleNamespace(Serial=Mock(return_value=port), SerialException=OSError)
+        ticks = itertools.count(0, 0.25)
+        with patch.dict(sys.modules, serial=serial_module), \
+                patch.object(bridge_module.time, "monotonic", side_effect=lambda: next(ticks)), \
+                patch.object(bridge_module.time, "sleep"):
+            with self.assertRaisesRegex(TimeoutError, "firmware did not acknowledge"):
+                bridge_module.restore_quiet("FAKE_ONLY", timeout=1)
+        port.close.assert_called_once()
+
+    def test_quiet_restore_retries_port_release_before_command(self):
+        busy = Mock()
+        busy.open.side_effect = OSError("Serial port is still closing")
+        ready = Mock()
+        ready.write.return_value = 2
+        ready.read.return_value = b"POWER DIAGNOSTICS=0\n"
+        serial_module = SimpleNamespace(Serial=Mock(side_effect=[busy, ready]), SerialException=OSError)
+        ticks = itertools.count(0, 0.1)
+        with patch.dict(sys.modules, serial=serial_module), \
+                patch.object(bridge_module.time, "monotonic", side_effect=lambda: next(ticks)), \
+                patch.object(bridge_module.time, "sleep"):
+            bridge_module.restore_quiet("FAKE_ONLY")
+        busy.write.assert_not_called()
+        ready.write.assert_called_once_with(b"q\n")
+        busy.close.assert_called_once()
+        ready.close.assert_called_once()
+
+    def test_quiet_only_cli_exits_without_starting_bridge_or_server(self):
+        with patch.object(sys, "argv", ["live_serial_bridge.py", "--quiet-only", "--port", "FAKE_ONLY"]), \
+                patch.object(bridge_module, "restore_quiet") as quiet, \
+                patch.object(bridge_module, "Bridge") as bridge, \
+                patch.object(bridge_module, "ThreadingHTTPServer") as server:
+            self.assertEqual(bridge_module.main(), 0)
+        quiet.assert_called_once_with("FAKE_ONLY", 115200)
+        bridge.assert_not_called()
+        server.assert_not_called()
 
     def test_csv_invalid_nan_is_safe_json_and_masks_angles(self):
         sample = bridge_module.parse_sample(INVALID_CSV)

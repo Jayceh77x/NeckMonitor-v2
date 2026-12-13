@@ -1,0 +1,13 @@
+menu "NeckMonitor runtime profile"
+choice NM_PROFILE
+    prompt "Runtime profile"
+    default NM_PROFILE_DEBUG
+config NM_PROFILE_DEBUG
+    bool "Debug (continuous CSV and shadow diagnostics)"
+config NM_PROFILE_ECO
+    bool "Energy-saving monitor (DFS and automatic light sleep)"
+    select PM_ENABLE
+    select FREERTOS_USE_TICKLESS_IDLE
+    select USJ_NO_AUTO_LS_ON_CONNECTION
+endchoice
+endmenu

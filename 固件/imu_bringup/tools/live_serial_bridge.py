@@ -32,6 +32,39 @@ def utc_now():
     return datetime.now(timezone.utc).isoformat()
 
 
+def restore_quiet(port_name, baud=115200, timeout=5.0):
+    """Restore quiet diagnostics without resetting native USB; require a fresh acknowledgement."""
+    import serial
+
+    deadline = time.monotonic() + timeout
+    last_error = "Serial port was not available"
+    while time.monotonic() < deadline:
+        port = serial.Serial(port=None, baudrate=baud, timeout=0.2, write_timeout=1)
+        try:
+            port.port = port_name
+            port.dtr = False
+            port.rts = False
+            port.open()
+            port.reset_input_buffer()
+            if port.write(b"q\n") != 2:
+                raise OSError("Partial quiet command write")
+            port.flush()
+            received = bytearray()
+            while time.monotonic() < deadline:
+                received.extend(port.read(4096))
+                if re.search(rb"\bPOWER DIAGNOSTICS=0\b", received):
+                    return
+                if len(received) > 8192:
+                    del received[:-4096]
+            raise TimeoutError("Quiet command sent, but firmware did not acknowledge POWER DIAGNOSTICS=0")
+        except (serial.SerialException, OSError) as exc:
+            last_error = str(exc)
+        finally:
+            port.close()
+        time.sleep(min(0.2, max(0.0, deadline - time.monotonic())))
+    raise TimeoutError("Quiet mode was not confirmed on " + port_name + ": " + last_error)
+
+
 def parse_sample(line):
     """Return a diagnostic sample, or None for non-CSV/invalid rows."""
     fields = line.strip().split(",")
@@ -341,6 +374,11 @@ class Bridge:
                     port.port = self.port
                     port.open()
                     port.reset_input_buffer()
+                    # The live preview explicitly opts into diagnostic CSV on Eco firmware.
+                    # Older firmware ignores v/q; USB-connected preview is not a power test.
+                    if port.write(b"v\n") != 2:
+                        raise OSError("Could not enable diagnostic CSV")
+                    port.flush()
                     with self.lock:
                         self.state["serial"].update(connected=True, last_error=None)
                         self.connection_started = time.monotonic()
@@ -354,6 +392,10 @@ class Bridge:
                                 line, _, remainder = buffer.partition(b"\n")
                                 buffer = bytearray(remainder)
                                 decoded = line.decode("utf-8", errors="replace")
+                                if "Manual sync: type s" in decoded:
+                                    if port.write(b"v\n") != 2:
+                                        raise OSError("Could not enable CSV after device boot")
+                                    port.flush()
                                 raw_log.write(decoded + "\n")
                                 self.receive_line(decoded)
                             if len(buffer) > 65536:
@@ -365,6 +407,12 @@ class Bridge:
                     print("Serial unavailable: " + str(exc), flush=True)
                 finally:
                     if port is not None:
+                        if port.is_open:
+                            try:
+                                port.write(b"q\n")
+                                port.flush()
+                            except (serial.SerialException, OSError):
+                                pass
                         port.close()
                 self.stop.wait(2)
         self._disconnect("Bridge stopped")
@@ -484,7 +532,17 @@ def main():
     parser.add_argument("--interval", type=float, default=65.0)
     parser.add_argument("--no-auto-sync", action="store_true")
     parser.add_argument("--duration", type=float, help="Stop after this many seconds; normally runs continuously")
+    parser.add_argument("--quiet-only", action="store_true",
+                        help="Send q without reset, require firmware acknowledgement, then exit")
     args = parser.parse_args()
+    if args.quiet_only:
+        try:
+            restore_quiet(args.port, args.baud)
+        except (OSError, ValueError) as exc:
+            print("Quiet restore failed: " + str(exc), flush=True)
+            return 1
+        print("Firmware confirmed quiet mode on " + args.port + "; no reset requested.", flush=True)
+        return 0
     bridge = Bridge(args.port, args.baud, args.base_url, args.runtime, args.db,
                     not args.no_auto_sync, args.interval)
     server = ThreadingHTTPServer(("127.0.0.1", args.http_port), make_handler(bridge))

@@ -278,6 +278,23 @@ python tools\capture_wifi_test.py 80 --port COM14 --reset --mqtt --sync
 
 发布前已合入队友新前端 `729690d`，正式前端全部保留其版本；从该版本重新生成的隔离副本通过生产构建和 11 项实时链路检查，结果见 [新版兼容核验](evidence/20261108/frontend-729690d-live-check.json)。此前的 49 项基础前端结果对应更新前版本，两个阶段的证据分别保存。
 
+## 低功耗阶段一
+
+调试版与节能版采用独立构建目录。工程根目录运行以下命令，默认仅编译，添加 `-Flash` 才烧录。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\build_firmware.ps1 -Profile Eco
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\build_firmware.ps1 -Profile Debug
+```
+
+Eco 使用 40–160 MHz 动态调频，默认关闭连续 CSV、周期角度和影子诊断，保留采样统计与网络状态。USB 主机连接时启动会禁用自动轻睡眠，断开后需重新上电才有机会启用。独立供电下的自动轻睡眠与实际电流尚待验证。Debug 默认保持连续诊断输出。阶段记录见 [低功耗工作记录](低功耗工作记录_20261110.md)。
+
+串口输入 `v` 并回车开启诊断，`q` 关闭诊断，`p` 打印实际电源配置及锁统计，`s` 仍按原有条件请求一次同步。实时网页桥接自动开启诊断，正常退出时恢复静默。采集 Eco 真机报告时使用以下命令，脚本结束会发送 `q`。
+
+```powershell
+python tools\capture_wifi_test.py 105 --port COM14 --reset --mqtt --sync --diagnostics
+```
+
 ## 与厂家示例的关键区别
 
 厂家 ESP32 示例中，最直接的配置改法是：

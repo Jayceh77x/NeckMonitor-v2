@@ -1,6 +1,7 @@
 #include "network.h"
 #include "network_config.h"
 #include "iotda.h"
+#include "power.h"
 
 #include <inttypes.h>
 #include <string.h>
@@ -111,7 +112,8 @@ static void network_task(void *arg)
             if ((request & CONNECT_REQUEST) && !(request & CONNECTED)) {
                 esp_err_t err = esp_wifi_connect();
                 retry_at = now + retry_seconds * INT64_C(1000000);
-                if (retry_seconds < 30) retry_seconds = retry_seconds < 16 ? retry_seconds * 2 : 30;
+                unsigned cap = power_is_eco() ? 300 : 30;
+                retry_seconds = retry_seconds > cap / 2 ? cap : retry_seconds * 2;
                 if (err != ESP_OK) {
                     ESP_LOGW(TAG, "Wi-Fi connect request: %s", esp_err_to_name(err));
                     xEventGroupSetBits(state, CONNECT_REQUEST);
@@ -119,7 +121,7 @@ static void network_task(void *arg)
             }
         }
         if (now >= hint_at) {
-            hint_at = now + INT64_C(15000000);
+            hint_at = now + (power_is_eco() ? INT64_C(30000000) : INT64_C(15000000));
             int64_t unix_s;
             ESP_LOGI(TAG, "STATUS wifi=%d ts_valid=%d mqtt=%d", network_is_connected(),
                      network_get_unix_time(&unix_s), iotda_is_connected());
@@ -146,6 +148,12 @@ esp_err_t network_start(void)
     if (!station_netif) return ESP_ERR_NO_MEM;
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
     ESP_RETURN_ON_ERROR(esp_wifi_init(&init), TAG, "Wi-Fi init failed");
+    // IDF already defaults to MIN_MODEM; make the actual setting explicit and observable.
+    ESP_RETURN_ON_ERROR(esp_wifi_set_ps(WIFI_PS_MIN_MODEM), TAG, "Wi-Fi power save failed");
+    wifi_ps_type_t ps;
+    ESP_RETURN_ON_ERROR(esp_wifi_get_ps(&ps), TAG, "Wi-Fi power save readback failed");
+    ESP_LOGI(TAG, "Wi-Fi PS=%d (MIN_MODEM=%d); retry_cap_s=%d", ps, WIFI_PS_MIN_MODEM,
+             power_is_eco() ? 300 : 30);
     // Keep the password out of persistent NVS; it is supplied by the private build.
     ESP_RETURN_ON_ERROR(esp_wifi_set_storage(WIFI_STORAGE_RAM), TAG, "Wi-Fi storage failed");
     ESP_RETURN_ON_ERROR(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, wifi_event, NULL), TAG, "Wi-Fi handler failed");

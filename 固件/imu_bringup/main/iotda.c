@@ -1,6 +1,7 @@
 #include "iotda.h"
 #include "network.h"
 #include "network_config.h"
+#include "power.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -35,6 +36,7 @@ static portMUX_TYPE ack_lock = portMUX_INITIALIZER_UNLOCKED;
 
 static void log_shadow(esp_mqtt_event_handle_t event)
 {
+    if (!power_diagnostics_enabled()) { receiving_shadow = false; return; }
     if (event->current_data_offset == 0) {
         const char prefix[] = "$oc/devices/" IOTDA_DEVICE_ID "/sys/shadow/get/response/";
         receiving_shadow = event->topic && event->topic_len >= sizeof(prefix) - 1 &&
@@ -108,7 +110,7 @@ static esp_err_t prepare_config(esp_mqtt_client_config_t *config)
         .credentials.authentication.password = signed_password,
         .session.keepalive = 120,
         .session.protocol_ver = MQTT_PROTOCOL_V_3_1_1,
-        .network.reconnect_timeout_ms = 10000,
+        .network.reconnect_timeout_ms = power_is_eco() ? 60000 : 10000,
         .network.timeout_ms = 10000,
         .task.priority = 1,
         .task.stack_size = 8192,
