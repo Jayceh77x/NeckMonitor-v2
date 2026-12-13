@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>挂脖终端 · 上报记录</title>
+<style>
+  :root { font: 16px/1.6 "Microsoft YaHei UI", sans-serif; color: #153147; background: #eff4f7; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main { width: min(1180px, 100% - 32px); margin: 32px auto; }
+  h1 { font-size: clamp(1.8rem, 5vw, 2.7rem); margin: 0; }
+  p { margin: .6em 0; }
+  form, figure, .table { background: #fff; border: 1px solid #b8cbd9; }
+  form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; padding: 16px; margin-top: 20px; }
+  label { display: grid; gap: 2px; }
+  input, select, button { min-height: 42px; max-width: 100%; padding: 6px 9px; border: 1px solid #8faab9; border-radius: 4px; font: inherit; }
+  button { color: #fff; background: #076456; border-color: #076456; cursor: pointer; }
+  :focus-visible { outline: 3px solid #215b99; outline-offset: 2px; }
+  [role="status"], [role="alert"], [role="note"] { padding: 10px 0; }
+  [role="alert"], [role="note"] { color: #765020; }
+  figure { margin: 12px 0; padding: 12px 16px; }
+  figcaption, .axis { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  figcaption { font-weight: 700; }
+  figcaption span, .axis { color: #506878; font-size: .82rem; font-weight: 400; }
+  .dots { height: 68px; border-block: 1px solid #c4d6df; position: relative; margin: 8px 4px; }
+  .dots i { position: absolute; width: 8px; height: 8px; border-radius: 100%; background: #007262; transform: translate(-50%, -50%); }
+  .table { overflow: auto; margin-top: 16px; }
+  .evidence { margin: 26px 0; padding: 16px; background: #fff; border: 1px solid #b8cbd9; }
+  .evidence h2 { margin: 0 0 8px; font-size: 1.25rem; }
+  .evidence h3 { margin: 12px 0 0; font-size: 1rem; }
+  .evidence time { color: #506878; font-variant-numeric: tabular-nums; }
+  table { border-collapse: collapse; width: 100%; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  td, th { padding: 9px 12px; border-bottom: 1px solid #d0dde5; text-align: left; }
+  th { background: #dce8ee; }
+</style>
+<main>
+  <h1>设备上报记录</h1>
+  <p>按北京时间查看库内已有记录。图中的点对应单条上报，点之间的动作未知。</p>
+  <!-- FORM -->
+  <p>增量和按契约只累加类别为轻度或重度低头的非基线上报，每条最多 60 秒。区间含开始、不含结束。单条上报按上报时间归入，无法得知动作的真实起止或连续时长。</p>
+  <p>俯仰、横滚与运动方差为设备上报字段，角度精度及佩戴状态须另用同步人工观察与原始采样验证。入库时间与设备时间来自不同的时钟。</p>
+  <section class="evidence" aria-labelledby="deepseek-evidence">
+    <h2 id="deepseek-evidence">ECS 上的 DeepSeek 验收</h2>
+    <p>独立合成示例。输入为监测 60 秒、不良姿态 15 秒，由规则算得 25%。与上方设备记录无关。</p>
+    <h3>官方调用成功</h3>
+    <p><time datetime="2026-12-11T04:40:58Z">2026-12-11 12:40:58（北京时间）</time>，ECS 一次性调用 DeepSeek 官方接口，使用 deepseek-flash，HTTP 200。</p>
+    <p>DeepSeek 选出的建议类别：工作间隙换个姿势，短暂起身活动。</p>
+    <h3>模拟超时</h3>
+    <p>本地注入超时，未向模型发送第二次请求。规则结果仍为 25%，模型建议暂不可用。</p>
+    <p>下拉查询和刷新只读取这份验收证据，不触发模型调用。</p>
+  </section>
+</main>
+</html>

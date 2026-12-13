@@ -1,0 +1,17 @@
+{
+  "recording_id": "bench-2026-12-continuous-01",
+  "source": "组内提供的真人佩戴 USB 串口连续录制，0.2.0-bench",
+  "sha256": {
+    "连续动作.csv": "f7b7b0b787998b24a8ac531504cea41f1539798f71da7794b67f2bd76040050d",
+    "采集说明.txt": "52b5317f33157b92bc05e9ace4336684043849158580eea331cd29c21d9b19e5",
+    "串口.log": "78b40516892c0423d767f10ceab7c2733a666ade391dffbfa4486128c2edf1fd"
+  },
+  "segments": [
+    {"prompt": "平视", "first_line": 2, "last_line": 161},
+    {"prompt": "轻度低头", "first_line": 162, "last_line": 321},
+    {"prompt": "重度低头", "first_line": 322, "last_line": 481},
+    {"prompt": "恢复平视", "first_line": 482, "last_line": 641},
+    {"prompt": "摘下装置并放稳", "first_line": 642, "last_line": 801}
+  ],
+  "anchor_lines": [42, 121]
+}

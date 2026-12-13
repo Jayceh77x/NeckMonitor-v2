@@ -1,5 +1,6 @@
 import logging
 from datetime import datetime, timedelta, timezone
+from threading import Lock
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -7,15 +8,35 @@ from sqlalchemy.orm import Session
 from app.models import Advice
 from app.config import settings
 from app.services import stats
+from app.services.deepseek_advice import choose_advice
 
 logger = logging.getLogger(__name__)
 
 CST = timezone(timedelta(hours=8))
 EVAL_WINDOW_DAYS = 7
 NO_MONITORING_ADVICE = "今天还没有监测数据，请佩戴设备并保持连接，开始记录你的颈椎负荷。"
+DEEPSEEK_ACTIONS = {
+    "check_screen": "把常用屏幕调到接近平视的位置，减少反复低头。",
+    "vary_posture": "工作间隙换个姿势，短暂起身活动。",
+    "keep_habit": "维持便于平视的坐姿，注意定时活动。",
+}
+_deepseek_issue_lock = Lock()
 
 
 def get_advice_data(db: Session, device_id: str) -> dict:
+    permitted = {
+        value.strip() for value in settings.deepseek_advice_device_ids.split(",") if value.strip()
+    }
+    use_deepseek = settings.posture_ai_mode == "deepseek" and device_id in permitted
+    if use_deepseek:
+        # The current deployment has one worker. Serialize first issuance to
+        # avoid duplicate requests during overlapping browser refreshes.
+        with _deepseek_issue_lock:
+            return _get_or_issue_advice(db, device_id, use_deepseek=True)
+    return _get_or_issue_advice(db, device_id)
+
+
+def _get_or_issue_advice(db: Session, device_id: str, *, use_deepseek: bool = False) -> dict:
     _backfill_due(db, device_id)
     today = stats.today_cst()
     report = stats.get_daily_report(db, device_id, today)
@@ -36,6 +57,21 @@ def get_advice_data(db: Session, device_id: str) -> dict:
             return _build_advice_data(advice, report, baseline_mean)
 
     text, level = _rule(report, pitch_threshold)
+    if use_deepseek and report["total_s"] > 0:
+        result = choose_advice(
+            {
+                "monitored_seconds": report["total_s"],
+                "bad_posture_seconds": report["bad_total_s"],
+            },
+            DEEPSEEK_ACTIONS,
+            key=settings.deepseek_api_key.get_secret_value().strip(),
+            model=settings.deepseek_model.strip(),
+        )
+        if result["status"] == "deepseek":
+            text += " DeepSeek 建议：" + result["text"]
+        else:
+            logger.info("DeepSeek advice unavailable: %s", result["status"])
+            text += " 本条为规则建议，DeepSeek 建议暂不可用。"
     if advice is None:
         advice = Advice(device_id=device_id, effect_pct=None)
         db.add(advice)

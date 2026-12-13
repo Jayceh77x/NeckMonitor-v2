@@ -63,8 +63,6 @@ def get_daily_report(db: Session, device_id: str, d: date) -> dict:
         )
         .where(
             PostureEvent.device_id == device_id,
-            PostureEvent.ts >= start_ts,
-            PostureEvent.ts < end_ts,
         )
     ).all()
 
@@ -74,32 +72,69 @@ def get_daily_report(db: Session, device_id: str, d: date) -> dict:
     pitch_sum = 0
     roll_sum = 0
     sessions = {}
-    for session_id, cls, bad_dur, pitch, roll, ts in events:
+    # Read complete sessions so a midnight boundary does not reset their start.
+    # ponytail: per-device history scan; narrow by indexed session bounds if history grows.
+    for event in events:
+        session_id, cls, bad_dur, pitch, roll, ts = event
         if session_id:
-            lo, hi, worn = sessions.get(session_id, (ts, ts, False))
-            if cls is not None and cls != 3:
-                worn = True
-            sessions[session_id] = (min(lo, ts), max(hi, ts), worn)
-        if cls is None or cls == 3:
-            continue
-        cnt += 1
-        pitch_sum += pitch or 0
-        roll_sum += roll or 0
-        bucket = hourly[(ts - start_ts) // 3600]
-        bucket["count"] += 1
-        if cls in BAD_CLASSES:
-            contrib = min(bad_dur or 0, settings.report_window_s)
-            bad_s += contrib
-            bucket["bad_s"] += contrib
+            sessions.setdefault(session_id, []).append(event)
 
-    for lo, hi in ((lo, hi) for lo, hi, worn in sessions.values() if worn):
-        cur = lo
-        stop = min(max(hi, lo + settings.report_window_s), end_ts)
-        while cur < stop:
+    # Session ids can recur in imported history. Do not infer continuous wear
+    # across a silence longer than the existing session TTL.
+    segments = []
+    for rows in sessions.values():
+        rows.sort(key=lambda row: row.ts)
+        segment = []
+        for row in rows:
+            if segment and row.ts - segment[-1].ts > settings.session_ttl_s:
+                segments.append(segment)
+                segment = []
+            segment.append(row)
+        segments.append(segment)
+
+    worn_sessions = set()
+    window = settings.report_window_s
+    for rows in segments:
+        worn = [row for row in rows if row.posture_class is not None and row.posture_class != 3]
+        if not worn:
+            continue
+        lo = rows[0].ts
+        stop = max(rows[-1].ts, lo + window, worn[-1].ts + window)
+        cur, end = max(lo, start_ts), min(stop, end_ts)
+        if cur >= end:
+            continue
+        worn_sessions.add(rows[0].session_id)
+        while cur < end:
             hour = (cur - start_ts) // 3600
-            seg_end = min(stop, start_ts + (hour + 1) * 3600)
+            seg_end = min(end, start_ts + (hour + 1) * 3600)
             hourly[hour]["total_s"] += seg_end - cur
             cur = seg_end
+        for idx, row in enumerate(rows):
+            session_id, cls, bad_dur, pitch, roll, ts = row
+            if cls is None or cls == 3:
+                continue
+            # An aggregate covers [ts, ts+window); the next report closes it early.
+            # With no sub-window samples, spread bad seconds uniformly. Cumulative
+            # integer allocation conserves seconds across hour/day boundaries.
+            report_end = min(ts + window, rows[idx + 1].ts if idx + 1 < len(rows) else stop)
+            # Event counts and angle averages retain their timestamp-day meaning;
+            # only aggregate durations are apportioned to neighbouring days.
+            if start_ts <= ts < end_ts:
+                cnt += 1
+                pitch_sum += pitch or 0
+                roll_sum += roll or 0
+                hourly[(ts - start_ts) // 3600]["count"] += 1
+            cur, end = max(ts, start_ts), min(report_end, end_ts)
+            if cur >= end:
+                continue
+            duration = max(0, min(bad_dur or 0, window)) if cls in BAD_CLASSES else 0
+            while cur < end:
+                hour = (cur - start_ts) // 3600
+                seg_end = min(end, start_ts + (hour + 1) * 3600)
+                contrib = duration * (seg_end - ts) // window - duration * (cur - ts) // window
+                bad_s += contrib
+                hourly[hour]["bad_s"] += contrib
+                cur = seg_end
     for bucket in hourly:
         if bucket["total_s"]:
             bucket["bad_ratio"] = round(bucket["bad_s"] / bucket["total_s"], 4)
@@ -117,7 +152,7 @@ def get_daily_report(db: Session, device_id: str, d: date) -> dict:
         "hourly": hourly,
         "event_count": cnt,
         "bad_total_s": bad_s,
-        "session_cnt": sum(1 for _, _, worn in sessions.values() if worn),
+        "session_cnt": len(worn_sessions),
         "worst_hour": _worst_hour(hourly),
         "risk_level": risk_level_of(bad_ratio),
     }
