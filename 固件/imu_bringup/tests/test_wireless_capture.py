@@ -1,0 +1,128 @@
+"""Offline checks for 20 Hz records, BLE interruptions and local clear guards."""
+import asyncio
+import csv
+from dataclasses import replace
+from pathlib import Path
+import struct
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import zlib
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import wireless_capture as wc
+from capture_sequence import CSV_HEADER
+from capture_wear_repeat import PHASES
+
+
+def frame(i):
+    return wc.ROW.pack(8_000_000 + i * 50_000, -32768, 0, 32767, -4, 5, 6, 1, 1, 1, 0,
+                       -1.25, 2.5, 3.25, -4.5, .25, -1.5, 1., 1.125)
+
+
+def record(count):
+    raw = b"".join(frame(i) for i in range(count))
+    return wc.Status("saved", "deadbeef", count, f"{zlib.crc32(raw):08x}", 8000000,
+                     1797162770997, 178000000, True, 0), raw
+
+
+class FakeLink:
+    def __init__(self, data):
+        self.data = data
+        self.requests = []
+
+    async def request(self, packet):
+        op, rid, first, n = struct.unpack("<cIIB", packet)
+        assert op == b"D" and rid == 0xDEADBEEF
+        self.requests.append(first)
+        return self.data[first * 56:(first+n) * 56]
+
+
+class WirelessTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def test_wire_format_and_bounds(self):
+        self.assertEqual(wc.ROW.size, 56)
+        s = wc.Status.parse(b"NM1 saved deadbeef 3000 55da2ace 8000000 0 170000000 1 4")
+        self.assertEqual((s.count, s.wall_ms, s.drops), (3000, 0, 4))
+        for bad in (b"NM2 saved deadbeef 3 55da2ace 8 0 10 1 4", b"NM1 saved ../cache 3 55da2ace 8 0 10 1 4"):
+            with self.assertRaises(ValueError):
+                wc.Status.parse(bad)
+        row = list(wc.ROW.unpack(frame(0)))
+        self.assertEqual(wc.csv_line(row),
+                         "8000000,-32768,0,32767,-4,5,6,1,1,-1.250,2.500,3.250,-4.500,0.2500,-1.5000,1.0000,1.12500,1")
+        row[8] = 0
+        self.assertEqual(wc.csv_line(row).split(",")[9:16], ["nan"] * 7)
+
+    def test_full_csv_and_markers(self):
+        info, raw = record(3000)
+        events = dict(rid=info.rid, guided=True, marks=[[10.013, "轻微低头", "开始"], [150, "结束", "到位"]])
+        folder = wc.save_record(info, raw, "台架", "test", events, self.root)
+        with (folder / "连续动作.csv").open("r", encoding="ascii") as fp:
+            rows = list(csv.reader(fp))
+        self.assertEqual(rows[0], CSV_HEADER.split(","))
+        self.assertEqual(len(rows), 3001)
+        self.assertTrue(all(len(r) == 18 for r in rows))
+        timeline = (folder / "动作时间表.txt").read_text("utf-8")
+        for (start, name), (end, _) in zip(PHASES, (*PHASES[1:], (150, ""))):
+            self.assertIn(f"{name}\t{start}–{end} s\tCSV {start*20+2}–{end*20+1} 行", timeline)
+        self.assertIn("CSV 第 203 行", timeline)
+        self.assertIn("采样区间之外", timeline)
+        self.assertEqual(wc.verified_copy(info, self.root), folder)
+        (folder / "samples.bin").write_bytes(raw[:-1])
+        self.assertIsNone(wc.verified_copy(info, self.root))
+
+    def test_partial_never_invents_labels_or_wall_time(self):
+        info, raw = record(72)
+        info = replace(info, wall_ms=0, state="partial")
+        folder = wc.save_record(info, raw, "", "test", root=self.root)
+        text = (folder / "采集说明.txt").read_text("utf-8")
+        self.assertIn("录制中断", text)
+        self.assertIn("未校时", text)
+        self.assertNotIn("自然平视", (folder / "动作时间表.txt").read_text("utf-8"))
+        with self.assertRaises(ValueError):
+            wc.save_record(info, raw, "", "test", {"rid": "aaaaaaaa"}, self.root)
+
+    def test_validation_rejects_crc_size_time_and_flags(self):
+        info, raw = record(3)
+        for bad in (raw[:-1], raw[::-1]):
+            with self.assertRaises(ValueError):
+                wc.check_record(info, bad)
+        for bad in (frame(0) * 3, frame(1) + frame(0) + frame(2), frame(0) + frame(1) + frame(3000),
+                    raw[:20] + b"\x02" + raw[21:]):
+            with self.assertRaises(ValueError):
+                wc.check_record(replace(info, crc=f"{zlib.crc32(bad):08x}"), bad)
+
+    def test_partial_transfer_resumes_only_whole_frames(self):
+        info, raw = record(29)
+        link = FakeLink(raw)
+
+        def stop(*args):
+            raise ConnectionError("simulated disconnect")
+
+        with self.assertRaises(ConnectionError):
+            asyncio.run(wc.download(link, info, stop, 8, self.root))
+        part = next(self.root.glob("*.part"))
+        with part.open("ab") as fp:
+            fp.write(b"torn")
+        self.assertEqual(asyncio.run(wc.download(link, info, cache=self.root)), raw)
+        self.assertEqual(link.requests, [0, 8, 16, 24])
+        self.assertFalse(part.exists())
+
+    def test_refuse_clear_without_matching_local_copy(self):
+        info, raw = record(23)
+        with patch.object(wc, "verified_copy", return_value=None):
+            with self.assertRaises(RuntimeError):
+                asyncio.run(wc.clear_verified(FakeLink(raw), info, info.rid))
+        with self.assertRaises(RuntimeError):
+            asyncio.run(wc.clear_verified(FakeLink(raw), info, "00000000"))
+        with self.assertRaises(RuntimeError):
+            asyncio.run(wc.download(FakeLink(raw), replace(info, state="recording")))
+
+
+if __name__ == "__main__":
+    unittest.main()

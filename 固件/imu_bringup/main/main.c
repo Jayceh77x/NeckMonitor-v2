@@ -14,6 +14,10 @@
 #include "network.h"
 #include "telemetry.h"
 #include "power.h"
+#ifdef NM_CAPTURE
+#include "capture.h"
+#include "driver/usb_serial_jtag.h"
+#endif
 
 // XIAO ESP32-C3: D4 = GPIO6 (SDA), D5 = GPIO7 (SCL).
 #define IMU_SDA GPIO_NUM_6
@@ -154,8 +158,20 @@ void app_main(void)
     uint32_t samples = 0, read_errors = 0, gaps = 0;
     // Keep 20 Hz acquisition ahead of background TLS certificate verification.
     vTaskPrioritySet(NULL, 4);
+#ifdef NM_CAPTURE
+    bool recording = false;
+#endif
     TickType_t last_wake = xTaskGetTickCount();
     while (true) {
+#ifdef NM_CAPTURE
+        // NimBLE's host runs at max-4 and does the Security 1 handshake on this
+        // single core. Let the 20 Hz task preempt that work during recording.
+        bool active = capture_recording();
+        if (active != recording) {
+            recording = active;
+            vTaskPrioritySet(NULL, recording ? configMAX_PRIORITIES - 3 : 4);
+        }
+#endif
         uint8_t status = 0;
         err = read_regs(dev, STATUS_REG, &status, 1);
         if (err == ESP_OK && (status & 0x03) == 0x03) {
@@ -181,6 +197,16 @@ void app_main(void)
                 previous_sample_us = now_us;
                 bool was_calibrated = posture.calibrated;
                 bool valid = posture_update(&posture, acc, gyro, now_us);
+#ifdef NM_CAPTURE
+                capture_sample_t sample = {
+                    .us = now_us, .calibrated = posture.calibrated, .valid = valid,
+                    .usable = posture.acc_usable, .norm = posture.acc_norm_g,
+                    .angles = {posture.pitch_deg, posture.roll_deg, posture.pitch_rel_deg, posture.roll_rel_deg},
+                };
+                for (int i = 0; i < 6; ++i) sample.raw[i] = values[i];
+                for (int i = 0; i < 3; ++i) sample.gyro[i] = posture.gyro_dps[i];
+                capture_feed(&sample);
+#endif
                 telemetry_feed(acc, posture.pitch_rel_deg, posture.roll_rel_deg, valid, now_us);
                 if (!was_calibrated && posture.calibrated) {
                     ESP_LOGI(TAG, "CALIBRATION OK: gyro bias %.4f, %.4f, %.4f dps; bench zero %.2f, %.2f deg",
@@ -188,6 +214,9 @@ void app_main(void)
                              posture.zero_pitch_deg, posture.zero_roll_deg);
                 }
                 bool diagnostics = power_diagnostics_enabled();
+#ifdef NM_CAPTURE
+                diagnostics = diagnostics && usb_serial_jtag_is_connected();
+#endif
                 if (now_us - last_hint_us >= (diagnostics ? INT64_C(1000000) : INT64_C(5000000))) {
                     last_hint_us = now_us;
                     if (!posture.calibrated) {

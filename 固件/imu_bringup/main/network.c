@@ -140,7 +140,12 @@ static void network_task(void *arg)
             ESP_LOGI(TAG, "STATUS wifi=%d ts_valid=%d mqtt=%d", network_is_connected(),
                      network_get_unix_time(&unix_s), iotda_is_connected());
         }
+#ifdef NM_CAPTURE
+        // Distinguish a tap (wake the recorder) from hold-to-record and Wi-Fi setup.
+        vTaskDelay(pdMS_TO_TICKS(100));
+#else
         vTaskDelay(pdMS_TO_TICKS(500));
+#endif
     }
 }
 #endif

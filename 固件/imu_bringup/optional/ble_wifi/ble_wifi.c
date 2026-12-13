@@ -13,6 +13,10 @@
 #include "network_provisioning/manager.h"
 #include "network_provisioning/scheme_ble.h"
 #include "nvs.h"
+#ifdef NM_CAPTURE
+#include "capture.h"
+static bool wake_button, record_button;
+#endif
 
 static const char *TAG = "ble_wifi";
 static const char *NVS_NAMESPACE = "nm_wifi";
@@ -127,6 +131,12 @@ esp_err_t ble_wifi_init(const char *pop, wifi_config_t *station)
     load_station(station);
     normal_station = *station;
     first_session = !normal_station.sta.ssid[0];
+#ifdef NM_CAPTURE
+    // Recording must be available offline, even on a board without a saved AP.
+    // Holding BOOT for >= 3 s still opens the original Wi-Fi setup.
+    first_session = false;
+    capture_init(pop, advertised_name + 8);
+#endif
     return ESP_OK;
 }
 
@@ -138,6 +148,10 @@ static bool button_requests_setup(int64_t now)
         return false;
     }
     bool requested = held && now - pressed_at >= HOLD_US;
+#ifdef NM_CAPTURE
+    wake_button = held && now - pressed_at < 700000;
+    record_button = held && now - pressed_at >= 1000000 && now - pressed_at <= 2200000;
+#endif
     held = false;
     return requested;
 }
@@ -186,6 +200,13 @@ bool ble_wifi_poll(int64_t now, bool *reconnect)
 {
     *reconnect = false;
     bool requested = button_requests_setup(now);
+#ifdef NM_CAPTURE
+    if (!active && !first_session) {
+        if (requested) requested = capture_allow_provision();
+        else capture_poll(wake_button, record_button);
+    }
+    wake_button = record_button = false;
+#endif
     if (!active && (first_session || requested)) {
         first_session = false;
         esp_err_t err = start_session(now);
