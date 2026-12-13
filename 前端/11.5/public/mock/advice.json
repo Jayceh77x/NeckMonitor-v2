@@ -3,12 +3,12 @@
   "msg": "ok",
   "data": {
     "advice_id": 12,
-    "issued_at": "2026-11-08T10:00:00+08:00",
+    "issued_at": "2026-11-08T21:40:00+08:00",
     "advice_type": "posture_reminder",
     "content": "你下午 14–15 点低头最集中，建议这个时段每小时起身活动 2 分钟，并调整屏幕高度至视线平齐。",
     "evidence": {
       "worst_hour": 14,
-      "baseline_deviation_pct": 38.2
+      "baseline_deviation_pct": -9.6
     },
     "eval_window_days": 7,
     "effect_pct": null

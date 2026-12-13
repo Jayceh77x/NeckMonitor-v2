@@ -1,25 +1,10 @@
-/**
- * 数据访问层
- *
- * 现在（11/08 静态交付阶段）：读 public/mock/*.json 本地文件，字段严格照抄契约 v1.4。
- * 接真数据时：只改环境变量，业务代码零改动。
- *
- * 接真接口的做法：
- *   1. 在项目根目录建 .env.local，写 VITE_API_BASE=http://<EIP>:8080
- *   2. 重启 dev server / 重新 build
- * 之后本文件所有请求会自动走真实 REST，mock 分支整体失效。
- *
- * ⚠️ 契约红线（接口契约 v1.4 §6.3）：C 不改字段、不猜字段名。
- */
-
+/** Explicit demo mode; API transport alone never proves hardware provenance. */
 const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '')
-const USE_MOCK = !API_BASE
+const USE_MOCK = import.meta.env.VITE_DEMO_MODE === 'true'
 const MOCK_BASE = '/mock'
 const TIMEOUT_MS = 8000
 
-// 演示用的固定设备 ID。契约 v1.3 起报告类接口一律按 device_id 查询——本项目无登录体系，
-// device_id 是唯一可用键，因此不再保留 DEMO_USER_ID。
-export const DEMO_DEVICE_ID = '65a1b2c3d4e5f6a7b8c9d0e1_esp32c3'
+export const DEVICE_ID = (import.meta.env.VITE_DEVICE_ID || '').trim()
 
 export const isMock = USE_MOCK
 
@@ -57,6 +42,7 @@ function unwrap(json) {
 }
 
 async function request(path, { method = 'GET', body } = {}) {
+  if (!USE_MOCK && !API_BASE) throw new Error('请配置 VITE_API_BASE，或显式开启 VITE_DEMO_MODE')
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
 
@@ -111,28 +97,48 @@ function url(path) {
  */
 export const BAD_RATIO_THRESHOLDS = [0.15, 0.3, 0.5]
 
+function summarizePeriod({ days, points }) {
+  if (!Array.isArray(points) || !points.length || points.length !== days) return null
+  let monitoredDays = 0
+  let totalSeconds = 0
+  let badSeconds = 0
+  for (const point of points) {
+    const { total_s, bad_s } = point ?? {}
+    if (!Number.isInteger(total_s) || total_s < 0 || !Number.isInteger(bad_s) || bad_s < 0) return null
+    if (total_s > 0) monitoredDays++
+    totalSeconds += total_s
+    badSeconds += bad_s
+  }
+  return { monitoredDays, totalSeconds, badSeconds, badRatio: totalSeconds ? badSeconds / totalSeconds : null }
+}
+
 export const api = {
   /** GET /report/daily?device_id={id}&date={YYYY-MM-DD} */
-  getDaily(deviceId = DEMO_DEVICE_ID) {
+  async getDaily(deviceId = DEVICE_ID) {
     if (USE_MOCK) return request(`${MOCK_BASE}/report-daily.json`)
-    return request(url(`/report/daily?device_id=${deviceId}`))
+    if (!deviceId) throw new Error('请配置 VITE_DEVICE_ID')
+    return request(url(`/report/daily?device_id=${encodeURIComponent(deviceId)}`))
   },
 
   /** GET /report/trend?device_id={id}&days=14 */
-  getTrend(deviceId = DEMO_DEVICE_ID, days = 14) {
-    if (USE_MOCK) return request(`${MOCK_BASE}/report-trend.json`)
-    return request(url(`/report/trend?device_id=${deviceId}&days=${days}`))
+  async getTrend(deviceId = DEVICE_ID, days = 14) {
+    if (!USE_MOCK && !deviceId) throw new Error('请配置 VITE_DEVICE_ID')
+    const trend = await request(USE_MOCK ? `${MOCK_BASE}/report-trend.json`
+      : url(`/report/trend?device_id=${encodeURIComponent(deviceId)}&days=${days}`))
+    return { ...trend, periodSummary: summarizePeriod(trend) }
   },
 
   /** GET /advice?device_id={id} */
-  getAdvice(deviceId = DEMO_DEVICE_ID) {
+  async getAdvice(deviceId = DEVICE_ID) {
     if (USE_MOCK) return request(`${MOCK_BASE}/advice.json`)
-    return request(url(`/advice?device_id=${deviceId}`))
+    if (!deviceId) throw new Error('请配置 VITE_DEVICE_ID')
+    return request(url(`/advice?device_id=${encodeURIComponent(deviceId)}`))
   },
 
   /** GET /device/{device_id}/status */
-  getDeviceStatus(deviceId = DEMO_DEVICE_ID) {
+  async getDeviceStatus(deviceId = DEVICE_ID) {
     if (USE_MOCK) return request(`${MOCK_BASE}/device-status.json`)
+    if (!deviceId) throw new Error('请配置 VITE_DEVICE_ID')
     return request(url(`/device/${encodeURIComponent(deviceId)}/status`))
   },
 

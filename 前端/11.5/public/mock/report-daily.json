@@ -3,22 +3,21 @@
   "msg": "ok",
   "data": {
     "date": "2026-11-08",
-    "bad_total_s": 4320,
-    "session_cnt": 3,
+    "bad_total_s": 15,
+    "session_cnt": 1,
     "worst_hour": 14,
-    "risk_level": 2,
+    "risk_level": 1,
     "hourly": [
-      { "hour": 8, "bad_s": 180 },
-      { "hour": 9, "bad_s": 420 },
-      { "hour": 10, "bad_s": 360 },
-      { "hour": 11, "bad_s": 300 },
-      { "hour": 12, "bad_s": 120 },
-      { "hour": 13, "bad_s": 240 },
-      { "hour": 14, "bad_s": 1800 },
-      { "hour": 15, "bad_s": 540 },
-      { "hour": 16, "bad_s": 240 },
-      { "hour": 17, "bad_s": 60 },
-      { "hour": 18, "bad_s": 60 }
-    ]
+      {
+        "hour": 14,
+        "total_s": 60,
+        "bad_s": 15,
+        "bad_ratio": 0.25
+      }
+    ],
+    "device_id": "65a1b2c3d4e5f6a7b8c9d0e1_esp32c3",
+    "total_s": 60,
+    "bad_s": 15,
+    "bad_ratio": 0.25
   }
 }

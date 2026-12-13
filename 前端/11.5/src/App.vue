@@ -4,7 +4,7 @@ import PersonalView from './components/PersonalView.vue'
 
 /**
  * 布局说明
- * - 桌面（>768px）：左侧固定导航 + 内容区
+ * - 桌面（>768px）：顶部双视图导航 + 内容区
  * - 手机（≤768px）：底部标签栏
  *
  * 图标说明：原来用 👤 / 👥 emoji 当导航图标。emoji 在不同系统上字形、基线、
@@ -32,7 +32,7 @@ function switchTab(key) {
 </script>
 
 <template>
-  <div class="app">
+  <div class="app" :class="{ 'personal-shell': activeTab === 'personal' }">
     <header class="topbar">
       <div class="brand">
         <!-- 品牌标记：一条竖线 + 一道前倾的短划，抽象「挂脖终端测到的低头角」 -->
@@ -54,17 +54,11 @@ function switchTab(key) {
         </svg>
         <h1 class="logo">颈护 · 姿态健康看板</h1>
       </div>
-      <span class="badge">华为 ICT 创新赛 · 赛题一</span>
-    </header>
-
-    <div class="layout">
-      <!-- 桌面端侧边导航 -->
-      <nav class="sidebar" aria-label="视图切换">
-        <p class="nav-group">视图</p>
+      <nav class="desktop-tabs" aria-label="视图切换">
         <button
           v-for="tab in TABS"
           :key="tab.key"
-          class="nav-item"
+          class="view-tab"
           :class="{ active: activeTab === tab.key }"
           :aria-current="activeTab === tab.key ? 'page' : undefined"
           @click="switchTab(tab.key)"
@@ -106,6 +100,9 @@ function switchTab(key) {
         </button>
       </nav>
 
+      <span class="badge">华为 ICT 创新赛 · 赛题一</span>
+    </header>
+    <div class="layout">
       <main class="content">
         <PersonalView v-show="activeTab === 'personal'" />
         <GroupView v-if="activeTab === 'group'" />
@@ -160,3 +157,35 @@ function switchTab(key) {
     </nav>
   </div>
 </template>
+
+<style scoped>
+.personal-shell {
+  color-scheme: light;
+  background: #f2f4f8;
+}
+.personal-shell .topbar,
+
+.personal-shell .tabbar {
+  --bg: #fff;
+  --line: #d6dce5;
+  --text: #1c2942;
+  --text-2: #445472;
+  --text-3: #596981;
+  --surface-2: #eaf0fa;
+}
+.personal-shell .brand-mark {
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+  color: #fff;
+  background: #263a62;
+  border-radius: 8px;
+}
+.personal-shell .logo { font-weight: 650; }
+ .desktop-tabs { display: flex; align-self: stretch; gap: 6px; margin-left: clamp(16px, 4vw, 64px); }
+.view-tab { display: inline-flex; align-items: center; gap: 7px; padding: 0 16px; background: transparent; color: var(--text-2); font: inherit; font-size: 14px; border: 0; border-bottom: 3px solid transparent; cursor: pointer; }
+.view-tab.active { color: var(--text); border-bottom-color: currentColor; font-weight: 650; }
+.view-tab:hover { background: var(--surface-2); }
+@media (max-width: 768px) { .desktop-tabs { display: none; } }
+@media (min-width: 769px) { .content { max-width: 1320px; padding-inline: clamp(24px, 4vw, 60px); } }
+</style>

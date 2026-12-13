@@ -4,22 +4,167 @@
   "data": {
     "days": 14,
     "series": [
-      { "date": "2026-10-26", "bad_total_s": 5400, "risk_level": 3 },
-      { "date": "2026-10-27", "bad_total_s": 5100, "risk_level": 2 },
-      { "date": "2026-10-28", "bad_total_s": 4850, "risk_level": 2 },
-      { "date": "2026-10-29", "bad_total_s": 5020, "risk_level": 2 },
-      { "date": "2026-10-30", "bad_total_s": 4680, "risk_level": 2 },
-      { "date": "2026-10-31", "bad_total_s": 5210, "risk_level": 3 },
-      { "date": "2026-11-01", "bad_total_s": 4930, "risk_level": 2 },
-      { "date": "2026-11-02", "bad_total_s": 4610, "risk_level": 2 },
-      { "date": "2026-11-03", "bad_total_s": 4820, "risk_level": 2 },
-      { "date": "2026-11-04", "bad_total_s": 4480, "risk_level": 2 },
-      { "date": "2026-11-05", "bad_total_s": 4700, "risk_level": 2 },
-      { "date": "2026-11-06", "bad_total_s": 4320, "risk_level": 2 },
-      { "date": "2026-11-07", "bad_total_s": 4590, "risk_level": 2 },
-      { "date": "2026-11-08", "bad_total_s": 4320, "risk_level": 2 }
+      {
+        "date": "2026-10-26",
+        "bad_total_s": 19,
+        "risk_level": 1
+      },
+      {
+        "date": "2026-10-27",
+        "bad_total_s": 18,
+        "risk_level": 1
+      },
+      {
+        "date": "2026-10-28",
+        "bad_total_s": 17,
+        "risk_level": 1
+      },
+      {
+        "date": "2026-10-29",
+        "bad_total_s": 17,
+        "risk_level": 1
+      },
+      {
+        "date": "2026-10-30",
+        "bad_total_s": 16,
+        "risk_level": 1
+      },
+      {
+        "date": "2026-10-31",
+        "bad_total_s": 18,
+        "risk_level": 1
+      },
+      {
+        "date": "2026-11-01",
+        "bad_total_s": 17,
+        "risk_level": 1
+      },
+      {
+        "date": "2026-11-02",
+        "bad_total_s": 16,
+        "risk_level": 1
+      },
+      {
+        "date": "2026-11-03",
+        "bad_total_s": 17,
+        "risk_level": 1
+      },
+      {
+        "date": "2026-11-04",
+        "bad_total_s": 16,
+        "risk_level": 1
+      },
+      {
+        "date": "2026-11-05",
+        "bad_total_s": 16,
+        "risk_level": 1
+      },
+      {
+        "date": "2026-11-06",
+        "bad_total_s": 15,
+        "risk_level": 1
+      },
+      {
+        "date": "2026-11-07",
+        "bad_total_s": 16,
+        "risk_level": 1
+      },
+      {
+        "date": "2026-11-08",
+        "bad_total_s": 15,
+        "risk_level": 1
+      }
     ],
-    "baseline": { "bad_total_s_mean": 4788, "bad_total_s_std": 311 },
-    "trend": "improving"
+    "baseline": {
+      "bad_total_s_mean": 16.6,
+      "bad_total_s_std": 1.1
+    },
+    "trend": "stable",
+    "points": [
+      {
+        "date": "2026-10-26",
+        "total_s": 76,
+        "bad_s": 19,
+        "bad_ratio": 0.25
+      },
+      {
+        "date": "2026-10-27",
+        "total_s": 72,
+        "bad_s": 18,
+        "bad_ratio": 0.25
+      },
+      {
+        "date": "2026-10-28",
+        "total_s": 68,
+        "bad_s": 17,
+        "bad_ratio": 0.25
+      },
+      {
+        "date": "2026-10-29",
+        "total_s": 68,
+        "bad_s": 17,
+        "bad_ratio": 0.25
+      },
+      {
+        "date": "2026-10-30",
+        "total_s": 64,
+        "bad_s": 16,
+        "bad_ratio": 0.25
+      },
+      {
+        "date": "2026-10-31",
+        "total_s": 72,
+        "bad_s": 18,
+        "bad_ratio": 0.25
+      },
+      {
+        "date": "2026-11-01",
+        "total_s": 68,
+        "bad_s": 17,
+        "bad_ratio": 0.25
+      },
+      {
+        "date": "2026-11-02",
+        "total_s": 64,
+        "bad_s": 16,
+        "bad_ratio": 0.25
+      },
+      {
+        "date": "2026-11-03",
+        "total_s": 68,
+        "bad_s": 17,
+        "bad_ratio": 0.25
+      },
+      {
+        "date": "2026-11-04",
+        "total_s": 64,
+        "bad_s": 16,
+        "bad_ratio": 0.25
+      },
+      {
+        "date": "2026-11-05",
+        "total_s": 64,
+        "bad_s": 16,
+        "bad_ratio": 0.25
+      },
+      {
+        "date": "2026-11-06",
+        "total_s": 60,
+        "bad_s": 15,
+        "bad_ratio": 0.25
+      },
+      {
+        "date": "2026-11-07",
+        "total_s": 64,
+        "bad_s": 16,
+        "bad_ratio": 0.25
+      },
+      {
+        "date": "2026-11-08",
+        "total_s": 60,
+        "bad_s": 15,
+        "bad_ratio": 0.25
+      }
+    ]
   }
 }

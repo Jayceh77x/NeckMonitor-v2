@@ -1,21 +1,8 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { initChart } from '../echarts'
-import { toMinutes, formatDuration } from '../utils/format'
+import { formatDuration } from '../utils/format'
 
-/**
- * 24 小时柱状图 —— 每小时低头总时长
- * 数据来源：GET /report/daily 的 data.hourly = [{ hour, bad_s }]
- *
- * 单位处理：接口给的是「秒」，图上一律显示「分钟」，tooltip 显示精确到秒。
- * 数据本身不改，保证能和接口响应逐条对齐。
- *
- * 视觉约定：
- * · 柱体一律中性灰，**只有最差的那一个小时用琥珀色**。
- *   原来 24 根柱子全是蓝色渐变——每根都在喊，等于没有重点，
- *   而且渐变柱是「AI 生成的图」最典型的特征之一。
- * · 坐标轴刻度用等宽字体，读起来像仪表而不是网页。
- */
 const props = defineProps({
   hourly: { type: Array, required: true },
   // 契约 data.worst_hour，用于高亮最差时段；缺省时从 hourly 自行取最大值
@@ -27,13 +14,13 @@ const props = defineProps({
  * 下面这几个值与 src/style.css 里的令牌一一对应，改主题时两边一起改。
  */
 const C = {
-  bar: '#676e77',
-  barWorst: '#e0a94a',
-  axis: '#676e77',
-  split: '#2b3037',
-  tipBg: '#1d2127',
-  tipBorder: '#2b3037',
-  tipText: '#e7e9ec'
+  bar: '#e8b364',
+  barWorst: '#b67522',
+  axis: '#656881',
+  split: '#dfdfe9',
+  tipBg: '#fff',
+  tipBorder: '#dfdfe9',
+  tipText: '#2a2947'
 }
 const MONO = "ui-monospace, 'SF Mono', Menlo, Consolas, monospace"
 
@@ -65,7 +52,7 @@ function renderChart() {
   }
   const rows = Array.from({ length: 24 }, (_, h) => ({ hour: h, bad_s: byHour.get(h) || 0 }))
   const hours = rows.map((d) => String(d.hour))
-  const minutes = rows.map((d) => toMinutes(d.bad_s))
+  const seconds = rows.map((d) => d.bad_s)
 
   // 最差时段：优先用契约字段，没有就从数据里找
   let worst = props.worstHour
@@ -79,7 +66,7 @@ function renderChart() {
       grid: { left: 2, right: 8, top: 16, bottom: 2, containLabel: true },
       tooltip: {
         trigger: 'axis',
-        axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(255,255,255,0.04)' } },
+        axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(37,36,78,0.05)' } },
         confine: true,
         backgroundColor: C.tipBg,
         borderColor: C.tipBorder,
@@ -115,7 +102,7 @@ function renderChart() {
       series: [
         {
           type: 'bar',
-          data: minutes.map((v, i) => ({
+          data: seconds.map((v, i) => ({
             value: v,
             itemStyle: {
               color: i === worstIndex && worstIndex >= 0 ? C.barWorst : C.bar,
