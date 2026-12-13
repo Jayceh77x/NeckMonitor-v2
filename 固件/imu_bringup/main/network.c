@@ -18,6 +18,10 @@
 #include "freertos/task.h"
 #include "nvs_flash.h"
 
+#if NETWORK_BLE_CONFIGURED
+#include "ble_wifi.h"
+#endif
+
 static const char *TAG = "network";
 static EventGroupHandle_t state;
 static esp_netif_t *station_netif;
@@ -43,7 +47,7 @@ bool network_get_unix_time(int64_t *seconds)
     return true;
 }
 
-#if NETWORK_CONFIGURED
+#if NETWORK_CONFIGURED || NETWORK_BLE_CONFIGURED
 static void sync_notification(struct timeval *tv)
 {
     if (tv->tv_sec < INT64_C(1700000000) || tv->tv_sec > INT32_MAX) {
@@ -87,6 +91,16 @@ static void network_task(void *arg)
     int64_t retry_at = 0, hint_at = 0, mqtt_retry_at = 0;
     for (;;) {
         int64_t now = esp_timer_get_time();
+#if NETWORK_BLE_CONFIGURED
+        bool reconnect;
+        if (!ble_wifi_poll(now, &reconnect)) {
+            retry_seconds = 1;
+            retry_at = 0;
+            vTaskDelay(pdMS_TO_TICKS(250));
+            continue;
+        }
+        if (reconnect) xEventGroupSetBits(state, CONNECT_REQUEST);
+#endif
         if (network_is_connected()) {
             retry_seconds = 1;
             retry_at = 0;
@@ -133,7 +147,7 @@ static void network_task(void *arg)
 
 esp_err_t network_start(void)
 {
-#if !NETWORK_CONFIGURED
+#if !NETWORK_CONFIGURED && !NETWORK_BLE_CONFIGURED
     ESP_LOGW(TAG, "Wi-Fi disabled: provide the ignored local .env and rebuild");
     return ESP_OK;
 #else
@@ -154,7 +168,7 @@ esp_err_t network_start(void)
     ESP_RETURN_ON_ERROR(esp_wifi_get_ps(&ps), TAG, "Wi-Fi power save readback failed");
     ESP_LOGI(TAG, "Wi-Fi PS=%d (MIN_MODEM=%d); retry_cap_s=%d", ps, WIFI_PS_MIN_MODEM,
              power_is_eco() ? 300 : 30);
-    // Keep the password out of persistent NVS; it is supplied by the private build.
+    // The static fallback stays in RAM. The BLE manager temporarily manages storage.
     ESP_RETURN_ON_ERROR(esp_wifi_set_storage(WIFI_STORAGE_RAM), TAG, "Wi-Fi storage failed");
     ESP_RETURN_ON_ERROR(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, wifi_event, NULL), TAG, "Wi-Fi handler failed");
     ESP_RETURN_ON_ERROR(esp_event_handler_register(IP_EVENT, ESP_EVENT_ANY_ID, wifi_event, NULL), TAG, "IP handler failed");
@@ -166,11 +180,14 @@ esp_err_t network_start(void)
     memcpy(config.sta.ssid, NETWORK_WIFI_SSID, sizeof(NETWORK_WIFI_SSID) - 1);
     memcpy(config.sta.password, NETWORK_WIFI_PASSWORD, sizeof(NETWORK_WIFI_PASSWORD) - 1);
     config.sta.threshold.authmode = WIFI_AUTH_WPA2_PSK;
+#if NETWORK_BLE_CONFIGURED
+    ESP_RETURN_ON_ERROR(ble_wifi_init(NETWORK_BLE_POP, &config), TAG, "BLE Wi-Fi setup failed");
+#endif
     ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "Wi-Fi mode failed");
     ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_STA, &config), TAG, "Wi-Fi config failed");
     ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "Wi-Fi start failed");
     if (xTaskCreate(network_task, "network", 4096, NULL, 2, NULL) != pdPASS) return ESP_ERR_NO_MEM;
-    ESP_LOGI(TAG, "Wi-Fi station started with private local settings; sensor loop continues");
+    ESP_LOGI(TAG, "Wi-Fi station ready; sensor loop continues");
     return ESP_OK;
 #endif
 }

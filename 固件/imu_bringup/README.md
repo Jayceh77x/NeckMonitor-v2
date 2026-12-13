@@ -33,16 +33,47 @@
 主要源码：`main/main.c` 负责 I2C 读取与串口显示，`main/posture.c` 负责校准与估角，
 `main/posture.h` 的 `POSTURE_CAL_SECONDS` 定义静置时间（当前 30 秒）。
 
+## 手机蓝牙配网
+
+ESP-IDF 6.1 的配网版本通过乐鑫 `espressif/network_provisioning` 1.4.0 接收手机发来的 Wi-Fi 配置。连接热点并获得 IPv4 后，终端将该配置保存到 NVS。校时、IoTDA 登录和姿态上报继续走 Wi-Fi。验收使用可直连互联网的 **2.4 GHz WPA2-Personal** 路由器或热点。
+
+### 首次烧录
+
+1. 在本目录复制 `.env.example` 为本地 `.env`。给每台设备设置单独的 `BLE_PROV_POP`，可用 `python -c "import secrets; print(secrets.token_urlsafe(12))"` 在本机生成。配网时手机要输入这个码。需要验收云端时按下文填本机的 IoTDA 参数。
+2. 首次配网测试将 `WIFI_SSID` 和 `WIFI_PASSWORD` 留空。如果填写了两项，可将预配热点作为演示备用网络。用独立目录构建 BLE 版。
+
+   ```powershell
+   $bleBuild = 'D:/Espressif/builds/neckmonitor-ble'
+   idf.py -B $bleBuild "-DSDKCONFIG=$bleBuild/sdkconfig" -DNECKMONITOR_BLE=ON build
+   idf.py -B $bleBuild -p COM14 flash
+   ```
+
+   按实际存在的端口替换 `COM14`。使用 `flash` 保留 NVS。原预配热点演示版仍可在原构建目录用常规命令构建，`NECKMONITOR_BLE` 默认关闭。BLE 版生成头和烧录文件也含私有配置，只留在本地。
+
+### 更换 Wi-Fi
+
+1. 手机安装乐鑫 ESP BLE Provisioning，打开蓝牙和应用要求的扫描权限。安装入口为 [Google Play](https://play.google.com/store/apps/details?id=com.espressif.provble)、[Android 官方 APK](https://github.com/espressif/esp-idf-provisioning-android/releases/tag/Provisioning_App_Release_2.2.3) 和 [App Store](https://apps.apple.com/us/app/esp-ble-provisioning/id1473590141)。
+2. 用电池上电。没有已保存配置且没有演示热点配置时，设备会自动广播三分钟。有旧配置时，等板子启动后长按 **BOOT** 至少 3 秒再松开，设备会重新打开配网窗口。BOOT 用的是 XIAO 自带按钮，**开机或按 RESET 时松开 BOOT**。
+3. 在 App 里手动搜索并选择 BLE 设备 `PROV_NM_XXXXXX`，后六位对应 Wi-Fi MAC 的末三字节。Android 在扫码页点 **I don't have a QR code** 可进入搜索。按 App 提示输入本机的 `BLE_PROV_POP`，然后选新的热点并输入密码。可通过串口的 `BLE_WIFI_READY name=...` 在首次烧录时核对设备名称。
+4. App 提示成功后，关开电池开关确认设备能自动重连。输错密码时先等 App 报错，再重选热点并重试。超时后设备关闭 BLE，并尝试最近一次成功保存的网络或演示热点。需要继续换网时，再长按 BOOT 后松开。
+
+### 验收
+
+- 使用两组不同的 SSID 和密码。全程用电池给终端供电，分别通过同一个手机 App 完成首次配网、换网及错误密码后重试。
+- 看到 App 报告配网成功后，从热点设备列表确认终端取得地址。断电再开机，确认终端直接重连到刚设置的网络。
+- 不输入新密码，让换网窗口超时，检查终端重新连接到之前保存的网络。串口有条件时可核对 `BLE_WIFI_SAVED` 与 `WIFI CONNECTED`。App 的成功提示对应取得 IPv4，IoTDA 登录仍需查看 `IOTDA CONNECTED` 或云端设备状态。
+- `BENCH_REPORT_ENABLED` 和串口 `s` 的手动上报流程沿用现有固件。云端验收用原来的 MQTT、IoTDA 物模型和 ECS 联调方法。
+
 ## Wi-Fi 与网络校时
 
 `main/network.c` 在后台连接 WPA2 热点并通过 SNTP 获取真实 Unix 时间。网络重试不放在 IMU 采样循环中；失去连接后采用最长 30 秒间隔重试，重新获得 IP 后重启 SNTP。
 联网状态同时检查事件位、netif 状态和当前 IPv4；校时状态仅在收到合理时间范围的 SNTP 回调后置位，未校时时保持 `ts_valid=0`。
 
 本机已配置 Windows 的 2.4 GHz 移动热点，校园网账号不进入设备固件。Wi-Fi 配置保存在本目录 `.env`，该文件已被 Git 忽略。
-其他电脑可复制 `.env.example` 为 `.env` 后填写 `WIFI_SSID`、`WIFI_PASSWORD` 和可选 `NTP_SERVER`；没有填写 SSID 时编译为关闭网络的 IMU 测试版本。
+预配热点版本可复制 `.env.example` 为 `.env` 后填写 `WIFI_SSID`、`WIFI_PASSWORD` 和可选 `NTP_SERVER`。预配版本留空 SSID 时只运行 IMU 测试。手机配网使用上面的独立构建选项。
 
 构建时 `tools/generate_network_config.py` 校验 UTF-8 字节数和密码格式，将私有配置生成到外部构建目录 `D:\Espressif\builds\neckmonitor-imu\generated\network_config.h`。
-生成头及固件二进制包含配置的 Wi-Fi 凭据和设备密钥，作为本地私有构建产物保存；不把生成头复制回源码目录。串口不打印 Wi-Fi 密码，Wi-Fi 配置使用 RAM storage，代码不自动擦除 NVS。
+生成头及固件二进制包含私有配置，保存在本地。常规预配热点构建将 Wi-Fi 配置放在 RAM。BLE 版本只把成功获得地址的配置作为下次启动的已验证配置保存在 NVS，代码不自动擦除整块 NVS。
 
 烧录后检查以下标志：
 
