@@ -1,0 +1,26 @@
+NeckMonitor-v2 排针载板原理图 M0.2
+2026-12-02 · 刘若愚 / 硬件与固件
+
+在嘉立创 EDA 标准版使用「文件 → 打开 → 嘉立创EDA文件源码」，选择同目录末尾为“嘉立创标准版.json”的文件。不同语言或版本的菜单可能显示为“EasyEDA 源码”。打开后可另存为自己的原理图。PDF 供查看，CSV 用于核对引脚。
+
+先核对画布上这五个器件
+· U1 为整块 XIAO ESP32-C3，采用两列 7 针通孔排母。
+· U2 为整块 RTrobot LSM6DS3TR-C 小板，连接主接口 J4 的 6 针通孔排母。
+· J1 为 FL102045 带保护板双线电池的接入口。
+· SW1 为电池正极线路上的通断开关。
+· J2 为到 XIAO 背面 BAT 焊盘的两线接入口，放在 XIAO 外轮廓之外。
+
+电气核对
+· U1 D4/GPIO6 → U2 SDI，U1 D5/GPIO7 → U2 SCK。U1 3V3 → U2 VCC，U1 GND → U2 GND 和 SDO。U2 CS 使用该小板的板载上拉，I²C 地址 0x6A。
+· J1.1（电池正极）→ SW1 → J2.1 → XIAO 背面 BAT+。J1.2（电池负极）→ J2.2 → XIAO 背面 BAT−。两根短线从排母间空隙引出。
+· FL102045 为单节 3.7V、950mAh 电池包，商家标称 45×20×10mm（±0.5mm），充电电流标称 1A，充电温度 0 至 45°C。到货核对型号、保护板和线序。接到 BAT 后，拨 SW1 到 ON，插 XIAO 自带 USB-C，即可用其板载充电电路。首件充电和整机续航需实测。
+
+交给队友转 PCB 时
+· U1 以开发板正面、USB-C 朝上为准。载板逻辑脚 1–7 从左上 D0 到左下 D6，8–14 从右下 D7 到右上 5V。按 Seeed 机械图及实物复核两排间距、孔径和朝向。
+· U2 的主接口 J4 按实物丝印核对 1 脚 VCC。辅助接口 J2 的 INT1、INT2、DX、CX 本版留空，按实物给已焊排针留空间。这个辅助 J2 在 IMU 自己的板上。
+· 两个线口和 SW1 按实际购买的型号绑定通孔封装后再转 PCB。若开关为三脚，按通断实测确认公共脚和用来接通的脚。原理图里的封装名称仅标识用途。
+· J1 和 J2 的第 1 脚均标正、第 2 脚标负。给 USB-C 插拔、天线和绕出 XIAO 背面的电池短线留空间。
+
+Seeed XIAO ESP32-C3 机械资料：https://wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started/#resources
+Seeed 板载充电规格：https://files.seeedstudio.com/wiki/XIAO/Seeed-Studio-XIAO-Series-SOM-Datasheet.pdf#page=24
+嘉立创标准版打开源码：https://docs.lceda.cn/cn/FAQ/Workspace/

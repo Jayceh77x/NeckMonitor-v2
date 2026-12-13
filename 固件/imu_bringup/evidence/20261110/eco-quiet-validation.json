@@ -1,0 +1,40 @@
+{
+  "log": "eco_quiet_20261110_225910.log",
+  "quiet_acknowledged": true,
+  "csv_rows_after_quiet": 0,
+  "profiles": [
+    "I (203232) power: POWER PROFILE=eco min_mhz=40 max_mhz=160 auto_light_sleep=0 diagnostics=0\r",
+    "I (268312) power: POWER PROFILE=eco min_mhz=40 max_mhz=160 auto_light_sleep=0 diagnostics=0\r"
+  ],
+  "sample_statistics": [
+    "I (212737) imu: SAMPLE_STATS samples=4206 errors=0 min_us=48204 max_us=52294 gaps_over75ms=0\r",
+    "I (242737) imu: SAMPLE_STATS samples=4806 errors=0 min_us=48204 max_us=52294 gaps_over75ms=0\r"
+  ],
+  "network_status": [
+    "I (213796) network: STATUS wifi=1 ts_valid=1 mqtt=1\r",
+    "I (243796) network: STATUS wifi=1 ts_valid=1 mqtt=1\r"
+  ],
+  "errors": [],
+  "mode_counters": [
+    {
+      "uptime_us": 203001649,
+      "APB_MIN": 177591929,
+      "APB_MAX": 7205518,
+      "CPU_MAX": 18208696
+    },
+    {
+      "uptime_us": 268081915,
+      "APB_MIN": 236329378,
+      "APB_MAX": 8772887,
+      "CPU_MAX": 22982689
+    }
+  ],
+  "profile_interval_s": 65.080266,
+  "time_fraction_by_mode": {
+    "APB_MIN": 0.9025385513943659,
+    "APB_MAX": 0.024083629283260764,
+    "CPU_MAX": 0.07335546231479755
+  },
+  "scope": "USB-host-connected Eco mode with automatic light sleep disabled. No current or battery-life measurement.",
+  "diagnostic_csv_note": "The separate verbose capture contains six roughly 100 ms CSV gaps. Internal sample counters show zero acquisition gaps over 75 ms through quiet-mode verification. Serial capture completeness remains a diagnostic limitation."
+}

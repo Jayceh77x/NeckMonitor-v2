@@ -1,0 +1,51 @@
+{
+  "head": {
+    "docType": "4",
+    "editorVersion": "6.5.51",
+    "newgId": true,
+    "c_para": {
+      "package": "NM_SW_SS12D01_G040_THT",
+      "pre": "SW?",
+      "Contributor": "NeckMonitor-v2"
+    },
+    "hasIdFlag": true,
+    "x": 4000,
+    "y": 3000,
+    "uuid": "57508320bbe856b09ff25dedc2b1f8c7",
+    "importFlag": 0,
+    "transformList": ""
+  },
+  "canvas": "CA~1000~1000~#000000~yes~#FFFFFF~5~1000~1000~line~0.5~mm~1~45~visible~0.5~4000~3000~0~none",
+  "shape": [
+    "PAD~RECT~3990.15748~3000.0~7.086614~7.086614~11~~1~1.968504~3986.614173 2996.456693 3993.700787 2996.456693 3993.700787 3003.543307 3986.614173 3003.543307~0~gge1~0~~Y~0~~~3990.15748,3000.0",
+    "PAD~ELLIPSE~4000.0~3000.0~7.086614~7.086614~11~~2~1.968504~~0~gge2~0~~Y~0~~~4000.0,3000.0",
+    "PAD~ELLIPSE~4009.84252~3000.0~7.086614~7.086614~11~~3~1.968504~~0~gge3~0~~Y~0~~~4009.84252,3000.0",
+    "TRACK~0.590551~3~~3982.086614 2991.732283 4017.913386 2991.732283 4017.913386 3008.267717 3982.086614 3008.267717 3982.086614 2991.732283~gge100~0",
+    "TRACK~0.590551~13~~3982.677165 2992.322835 4017.322835 2992.322835 4017.322835 3007.677165 3982.677165 3007.677165 3982.677165 2992.322835~gge200~0"
+  ],
+  "layers": [
+    "1~TopLayer~#FF0000~true~false~true~",
+    "2~BottomLayer~#0000FF~true~false~true~",
+    "3~TopSilkLayer~#FFCC00~true~false~true~",
+    "4~BottomSilkLayer~#66CC33~true~false~true~",
+    "5~TopPasteMaskLayer~#808080~true~false~true~",
+    "6~BottomPasteMaskLayer~#800000~true~false~true~",
+    "7~TopSolderMaskLayer~#800080~true~false~true~",
+    "8~BottomSolderMaskLayer~#AA00FF~true~false~true~",
+    "9~Ratlines~#6464FF~true~false~true~",
+    "10~BoardOutLine~#FF00FF~true~false~true~",
+    "11~Multi-Layer~#C0C0C0~true~false~true~",
+    "12~Document~#FFFFFF~true~false~true~",
+    "13~TopAssembly~#33CC99~true~false~true~",
+    "14~BottomAssembly~#00C2CC~true~false~true~",
+    "15~Mechanical~#F02234~true~false~true~"
+  ],
+  "objects": [],
+  "BBox": {
+    "x": 3981.086614,
+    "y": 2990.732283,
+    "width": 37.82677200000035,
+    "height": 18.53543400000035
+  },
+  "netColors": {}
+}

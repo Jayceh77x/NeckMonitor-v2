@@ -1,0 +1,54 @@
+{
+  "head": {
+    "docType": "4",
+    "editorVersion": "6.5.51",
+    "newgId": true,
+    "c_para": {
+      "package": "NM_IMU_J4_THT_1X6",
+      "pre": "U?",
+      "Contributor": "NeckMonitor-v2"
+    },
+    "hasIdFlag": true,
+    "x": 4000,
+    "y": 3000,
+    "uuid": "a3619983aec655c9b8f73900d70265e8",
+    "importFlag": 0,
+    "transformList": ""
+  },
+  "canvas": "CA~1000~1000~#000000~yes~#FFFFFF~5~1000~1000~line~0.5~mm~1~45~visible~0.5~4000~3000~0~none",
+  "shape": [
+    "PAD~RECT~3975.0~3000.0~7.086614~7.086614~11~~1~2.007874~3971.456693 2996.456693 3978.543307 2996.456693 3978.543307 3003.543307 3971.456693 3003.543307~0~gge1~0~~Y~0~~~3975.0,3000.0",
+    "PAD~ELLIPSE~3985.0~3000.0~7.086614~7.086614~11~~2~2.007874~~0~gge2~0~~Y~0~~~3985.0,3000.0",
+    "PAD~ELLIPSE~3995.0~3000.0~7.086614~7.086614~11~~3~2.007874~~0~gge3~0~~Y~0~~~3995.0,3000.0",
+    "PAD~ELLIPSE~4005.0~3000.0~7.086614~7.086614~11~~4~2.007874~~0~gge4~0~~Y~0~~~4005.0,3000.0",
+    "PAD~ELLIPSE~4015.0~3000.0~7.086614~7.086614~11~~5~2.007874~~0~gge5~0~~Y~0~~~4015.0,3000.0",
+    "PAD~ELLIPSE~4025.0~3000.0~7.086614~7.086614~11~~6~2.007874~~0~gge6~0~~Y~0~~~4025.0,3000.0",
+    "TRACK~0.590551~3~~3969.370079 2994.370079 4030.629921 2994.370079 4030.629921 3005.629921 3969.370079 3005.629921 3969.370079 2994.370079~gge100~0",
+    "TRACK~0.590551~13~~3970.0 2995.0 4030.0 2995.0 4030.0 3005.0 3970.0 3005.0 3970.0 2995.0~gge200~0"
+  ],
+  "layers": [
+    "1~TopLayer~#FF0000~true~false~true~",
+    "2~BottomLayer~#0000FF~true~false~true~",
+    "3~TopSilkLayer~#FFCC00~true~false~true~",
+    "4~BottomSilkLayer~#66CC33~true~false~true~",
+    "5~TopPasteMaskLayer~#808080~true~false~true~",
+    "6~BottomPasteMaskLayer~#800000~true~false~true~",
+    "7~TopSolderMaskLayer~#800080~true~false~true~",
+    "8~BottomSolderMaskLayer~#AA00FF~true~false~true~",
+    "9~Ratlines~#6464FF~true~false~true~",
+    "10~BoardOutLine~#FF00FF~true~false~true~",
+    "11~Multi-Layer~#C0C0C0~true~false~true~",
+    "12~Document~#FFFFFF~true~false~true~",
+    "13~TopAssembly~#33CC99~true~false~true~",
+    "14~BottomAssembly~#00C2CC~true~false~true~",
+    "15~Mechanical~#F02234~true~false~true~"
+  ],
+  "objects": [],
+  "BBox": {
+    "x": 3968.370079,
+    "y": 2993.370079,
+    "width": 63.25984200000039,
+    "height": 13.25984200000039
+  },
+  "netColors": {}
+}

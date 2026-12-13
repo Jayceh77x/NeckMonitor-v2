@@ -1,0 +1,254 @@
+{
+  "matches": true,
+  "latest_matches": true,
+  "compared_fields": [
+    "ts",
+    "session_id",
+    "posture_class",
+    "bad_duration_s",
+    "pitch",
+    "roll",
+    "motion_var",
+    "battery",
+    "fw_ver",
+    "trigger",
+    "ts_valid",
+    "event_time"
+  ],
+  "responses": [
+    {
+      "line": 1640,
+      "topic": "$oc/devices/neck-001/sys/shadow/get/response/request_id=d042865a027f0001",
+      "parse_errors": [],
+      "topic_device_id": "neck-001",
+      "request_id": "d042865a027f0001",
+      "matched_request": {
+        "line": 1611,
+        "request_id": "d042865a027f0001",
+        "msg_id": 51409
+      },
+      "request_correlated": true,
+      "expected_report": {
+        "service_id": "posture",
+        "properties": {
+          "ts": 1794320481,
+          "session_id": "d042865a027f",
+          "posture_class": 3,
+          "bad_duration_s": 0,
+          "pitch": 1,
+          "roll": -1,
+          "motion_var": 0,
+          "battery": 255,
+          "fw_ver": "0.2.0-bench",
+          "trigger": 2,
+          "ts_valid": 1
+        },
+        "event_time": "20261110T142121Z"
+      },
+      "total_bytes": 367,
+      "received_bytes": 367,
+      "chunk_count": 1,
+      "received_text": "{\"shadow\":[{\"desired\":{\"properties\":null,\"event_time\":null},\"reported\":{\"properties\":{\"ts\":1794320481,\"session_id\":\"d042865a027f\",\"posture_class\":3,\"bad_duration_s\":0,\"pitch\":1,\"roll\":-1,\"motion_var\":0,\"battery\":255,\"fw_ver\":\"0.2.0-bench\",\"trigger\":2,\"ts_valid\":1},\"event_time\":\"20261110T142121Z\"},\"version\":303,\"service_id\":\"posture\"}],\"object_device_id\":\"neck-001\"}",
+      "received_message": {
+        "shadow": [
+          {
+            "desired": {
+              "properties": null,
+              "event_time": null
+            },
+            "reported": {
+              "properties": {
+                "ts": 1794320481,
+                "session_id": "d042865a027f",
+                "posture_class": 3,
+                "bad_duration_s": 0,
+                "pitch": 1,
+                "roll": -1,
+                "motion_var": 0,
+                "battery": 255,
+                "fw_ver": "0.2.0-bench",
+                "trigger": 2,
+                "ts_valid": 1
+              },
+              "event_time": "20261110T142121Z"
+            },
+            "version": 303,
+            "service_id": "posture"
+          }
+        ],
+        "object_device_id": "neck-001"
+      },
+      "device_identity_matches": true,
+      "reported_candidate_count": 1,
+      "comparison_errors": [
+        []
+      ],
+      "complete": true,
+      "matches": true,
+      "reasons": []
+    },
+    {
+      "line": 1738,
+      "topic": "$oc/devices/neck-001/sys/shadow/get/response/request_id=d042865a027f0002",
+      "parse_errors": [],
+      "topic_device_id": "neck-001",
+      "request_id": "d042865a027f0002",
+      "matched_request": {
+        "line": 1723,
+        "request_id": "d042865a027f0002",
+        "msg_id": 18273
+      },
+      "request_correlated": true,
+      "expected_report": {
+        "service_id": "posture",
+        "properties": {
+          "ts": 1794320481,
+          "session_id": "d042865a027f",
+          "posture_class": 3,
+          "bad_duration_s": 0,
+          "pitch": 1,
+          "roll": -1,
+          "motion_var": 0,
+          "battery": 255,
+          "fw_ver": "0.2.0-bench",
+          "trigger": 2,
+          "ts_valid": 1
+        },
+        "event_time": "20261110T142121Z"
+      },
+      "total_bytes": 367,
+      "received_bytes": 367,
+      "chunk_count": 1,
+      "received_text": "{\"shadow\":[{\"desired\":{\"properties\":null,\"event_time\":null},\"reported\":{\"properties\":{\"ts\":1794320481,\"session_id\":\"d042865a027f\",\"posture_class\":3,\"bad_duration_s\":0,\"pitch\":1,\"roll\":-1,\"motion_var\":0,\"battery\":255,\"fw_ver\":\"0.2.0-bench\",\"trigger\":2,\"ts_valid\":1},\"event_time\":\"20261110T142121Z\"},\"version\":303,\"service_id\":\"posture\"}],\"object_device_id\":\"neck-001\"}",
+      "received_message": {
+        "shadow": [
+          {
+            "desired": {
+              "properties": null,
+              "event_time": null
+            },
+            "reported": {
+              "properties": {
+                "ts": 1794320481,
+                "session_id": "d042865a027f",
+                "posture_class": 3,
+                "bad_duration_s": 0,
+                "pitch": 1,
+                "roll": -1,
+                "motion_var": 0,
+                "battery": 255,
+                "fw_ver": "0.2.0-bench",
+                "trigger": 2,
+                "ts_valid": 1
+              },
+              "event_time": "20261110T142121Z"
+            },
+            "version": 303,
+            "service_id": "posture"
+          }
+        ],
+        "object_device_id": "neck-001"
+      },
+      "device_identity_matches": true,
+      "reported_candidate_count": 1,
+      "comparison_errors": [
+        []
+      ],
+      "complete": true,
+      "matches": true,
+      "reasons": []
+    },
+    {
+      "line": 1854,
+      "topic": "$oc/devices/neck-001/sys/shadow/get/response/request_id=d042865a027f0003",
+      "parse_errors": [],
+      "topic_device_id": "neck-001",
+      "request_id": "d042865a027f0003",
+      "matched_request": {
+        "line": 1834,
+        "request_id": "d042865a027f0003",
+        "msg_id": 49559
+      },
+      "request_correlated": true,
+      "expected_report": {
+        "service_id": "posture",
+        "properties": {
+          "ts": 1794320481,
+          "session_id": "d042865a027f",
+          "posture_class": 3,
+          "bad_duration_s": 0,
+          "pitch": 1,
+          "roll": -1,
+          "motion_var": 0,
+          "battery": 255,
+          "fw_ver": "0.2.0-bench",
+          "trigger": 2,
+          "ts_valid": 1
+        },
+        "event_time": "20261110T142121Z"
+      },
+      "total_bytes": 367,
+      "received_bytes": 367,
+      "chunk_count": 1,
+      "received_text": "{\"shadow\":[{\"desired\":{\"properties\":null,\"event_time\":null},\"reported\":{\"properties\":{\"ts\":1794320481,\"session_id\":\"d042865a027f\",\"posture_class\":3,\"bad_duration_s\":0,\"pitch\":1,\"roll\":-1,\"motion_var\":0,\"battery\":255,\"fw_ver\":\"0.2.0-bench\",\"trigger\":2,\"ts_valid\":1},\"event_time\":\"20261110T142121Z\"},\"version\":303,\"service_id\":\"posture\"}],\"object_device_id\":\"neck-001\"}",
+      "received_message": {
+        "shadow": [
+          {
+            "desired": {
+              "properties": null,
+              "event_time": null
+            },
+            "reported": {
+              "properties": {
+                "ts": 1794320481,
+                "session_id": "d042865a027f",
+                "posture_class": 3,
+                "bad_duration_s": 0,
+                "pitch": 1,
+                "roll": -1,
+                "motion_var": 0,
+                "battery": 255,
+                "fw_ver": "0.2.0-bench",
+                "trigger": 2,
+                "ts_valid": 1
+              },
+              "event_time": "20261110T142121Z"
+            },
+            "version": 303,
+            "service_id": "posture"
+          }
+        ],
+        "object_device_id": "neck-001"
+      },
+      "device_identity_matches": true,
+      "reported_candidate_count": 1,
+      "comparison_errors": [
+        []
+      ],
+      "complete": true,
+      "matches": true,
+      "reasons": []
+    }
+  ],
+  "requests": [
+    {
+      "line": 1611,
+      "request_id": "d042865a027f0001",
+      "msg_id": 51409
+    },
+    {
+      "line": 1723,
+      "request_id": "d042865a027f0002",
+      "msg_id": 18273
+    },
+    {
+      "line": 1834,
+      "request_id": "d042865a027f0003",
+      "msg_id": 49559
+    }
+  ],
+  "report_json_parse_errors": [],
+  "orphan_chunks": [],
+  "reasons": [],
+  "scope": "IoTDA device shadow only; PUBACK is transport acknowledgement and does not verify backend/database persistence"
+}

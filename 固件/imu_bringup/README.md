@@ -1,4 +1,25 @@
-# XIAO ESP32-C3 + RTrobot LSM6DS3TRC 首次调试
+# XIAO ESP32-C3 + RTrobot LSM6DS3TRC 固件与联调
+
+## 2026-12-13 联调入口
+
+- [换板、蓝牙配网与独立供电核验](联调与独立供电核验_20261213.md)记录新板实测和整合分支编译结果。当前 `0.2.0-bench` 需要串口请求才会同步，电池独立供电时尚无自动上报。
+- [低功耗阶段一](低功耗工作记录_20261110.md) · [IoTDA 物模型核对](IoTDA物模型核对与修改清单_20261110.md) · [真机影子复验](物模型修改后真机复验_20261110.md) · [11 月 21 日历史联调摘要](evidence/20261121/)（本地 SQLite 验证，不代表正式环境已入库）。
+- [M0.2 排针载板原理图与封装](../硬件交付/README.md)
+
+### 佩戴采集
+
+在本目录运行，Python 需安装 pyserial，窗口版还需要 tkinter。先关闭占用同一串口的监视器和桥接程序。以下两条命令任选其一，按实际端口替换 COM5。电脑仅连接一块匹配的 ESP32 USB Serial/JTAG 设备时可省略 `--port`。
+
+```powershell
+python tools/capture_sequence.py --port COM5
+python tools/capture_wear_repeat.py --port COM5 --device-code neck-001
+```
+
+第一条录制五个连续动作，每段 8 秒。第二条录制 150 秒，另存动作时间表，支持旁人观察标记。单段手动标注参数见 `python tools/capture_pose.py --help`。连续采集保留 18 列表头，CSV 第 1 行为表头，第 2 行为相对时间起点，`uptime_us` 是开机以来的微秒数。提示区间和实际观察标记分开使用，采样行号包含首尾。
+
+输出留在 Git 忽略的 `固件/_tmp/pose-capture/`。原始六轴数据及串口日志仅用于组内离线分析，禁止提交凭据、原始采集目录或烧录镜像。
+
+## 首次调试
 
 这是独立的 ESP-IDF 调试工程，用于面包板检测、六轴读取、静止校准后的姿态角检查、Wi-Fi/SNTP 和 IoTDA 联调；原始厂家资料未改动。
 使用 ESP-IDF 新 I2C 主机接口；当前依赖与实测环境为 ESP-IDF 6.1，不在 Arduino IDE 中编译。
