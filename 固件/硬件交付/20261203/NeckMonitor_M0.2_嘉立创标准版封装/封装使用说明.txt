@@ -1,0 +1,41 @@
+﻿NeckMonitor-v2 · M0.2 排针载板封装
+2026-12-03 · 嘉立创 EDA 标准版
+
+【选用与尺寸】
+U1 · NM_XIAO_C3_THT_2X7
+Seeed XIAO ESP32-C3 开发板。载板装两条 1×7、2.54 mm 直插排母。两排孔中心距 15.24 mm，每排首尾孔距 15.24 mm，14 个 Ø1.02 mm 成品镀通孔，铜盘 1.80 mm。USB-C 朝上时，左列从上往下 1–7，右列从上往下 14–8。5=D4/SDA、6=D5/SCL、12=3V3、13=GND。板背 BAT+/BAT− 两根短线引到 J2。载板给线、USB-C 插头、天线和模块底部留空间。
+
+U2 · NM_IMU_J4_THT_1X6
+RTrobot LSM6DS3TR-C 小板的 J4。载板装一条 1×6、2.54 mm 直插排母。首尾孔距 12.70 mm，6 个 Ø1.02 mm 成品镀通孔，铜盘 1.80 mm。1=VCC、2=GND、3=SCL、4=SDA、5=SDO/SA0、6=CS。本封装的轮廓标出排母。模块板体约 23.0×16.3 mm，J4 近一条长边，按实物 VCC 方向预留模块伸出侧和未用辅助排针的空间。
+
+J1 · NM_PACK_2PIN_THT
+J2 · NM_BAT_LEAD_2PIN_THT
+两处选用同型号立式直插 JST B2B-PH-K-S(LF)(SN)，立创 C131337。2.00 mm 脚距，Ø0.75 mm 成品镀通孔，铜盘 1.40×1.70 mm，座体 5.9×4.5 mm。配 JST PHR-2 插头或对应的两芯预压线。J1 对电池，J2 对 XIAO。两处都按 1=正极、2=负极压线，接线前用表确认极性。载板丝印建议分别标 BAT IN 和 TO XIAO，J2 放在 XIAO 板体外。
+
+SW1 · NM_SW_SS12D01_G040_THT
+选用品赞 G-Switch SS-12D01-G040，立创 C2876014，1 A / 24 V DC。3 针同排直插，相邻脚距 2.50 mm，首尾 5.00 mm。座体 8.8×3.9 mm，拨柄高 4.0 mm。原厂给出引脚截面 0.50×0.30 mm，载板选 Ø1.00 mm 成品镀通孔，铜盘 1.80 mm。1 接 BAT_PACK_P，2（公共脚）接 BAT_SW_P，3 悬空。保持原电源逻辑，转 PCB 前在 SW1 符号上显示这三个脚，给 3 脚标未连接。根据实物的 1–2 通断位置标 ON/OFF，再安排外壳拨柄开口。
+
+【打开和绑定】
+1. 解压，选用嘉立创 EDA 标准版，而后「文件 → 打开 → 嘉立创EDA…」，逐个选择封装JSON目录中的文件。这些是 docType 4 封装源码。
+2. 打开后在库中保存封装，或在「工具 → 封装管理器」为 J1、J2 和 SW1 搜索上述具体立创编号并选用对应库。J1/J2 的两份自建 JSON 焊盘几何相同，名称与图上位号用途对应。
+3. 回到 M0.2 原理图，用封装管理器逐项绑定选中的库。核对引脚编号和焊盘编号，特别是 U1 方向、U2 的 VCC、J1/J2 的极性以及 SW1 的公共脚。嘉立创按库 ID 绑定，仅填写名称无法完成绑定。
+4. 焊盘坐标表从封装中心起算，X 向右、Y 向下。成品孔径为镀通孔完成后的孔径。可用顶视图按 100% 打印，先量 20 mm 比例尺，再对照排母、开关和接头实物。
+
+【核对范围】
+已按资料核对孔位，并用 M0.2 原理图 JSON 校验了引脚号。U1/U2 的成品孔径按常用直插排母选定。排母、大电流开关和接头实际采购件应先对样；U2 伸出侧以实物丝印为准。本封装包完成本地格式及尺寸校验，在线入库和实物试配尚待确认。
+
+【资料】
+Seeed XIAO ESP32-C3 官方机械图和引脚资源
+https://wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started/#resources
+Seeed 官方 XIAO ESP32-C3 DIP 焊盘坐标
+https://github.com/Seeed-Studio/OPL_Kicad_Library/blob/master/Seeed%20Studio%20XIAO%20Series%20Library/XIAO-ESP32-C3-DIP.kicad_mod
+RTrobot 厂商随板资料 LSM6DS3TRC-AssemblyDrawing.pdf 与 LSM6DS3TRC-schematic diagram.pdf
+JST PH 原厂目录与安装孔说明
+https://www.jst-mfg.com/product/pdf/eng/ePH.pdf
+https://jsttac.blogspot.com/search/label/PH%20series
+JST 料号及品赞料号（立创商品页含数据手册）
+https://jlcpcb.com/partdetail/JST-B2B_PH_K_S_LF_SN/C131337
+https://item.szlcsc.com/3084347.html
+嘉立创标准版源码格式和封装管理器
+https://github.com/easyeda/easyeda-std-file-format
+https://docs.lceda.cn/cn/Schematic/Footprint-Manager/

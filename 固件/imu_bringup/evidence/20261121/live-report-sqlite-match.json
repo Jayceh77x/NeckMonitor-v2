@@ -1,0 +1,61 @@
+{
+  "passed": true,
+  "scope": "Current real serial REPORT_JSON compared field-by-field with a row in the local SQLite test database",
+  "source_serial_log": "live-serial-20261121T035931Z.log",
+  "report": {
+    "device_id": "neck-001",
+    "report": {
+      "service_id": "posture",
+      "properties": {
+        "ts": 1795233645,
+        "session_id": "4b43194be4be",
+        "posture_class": 3,
+        "bad_duration_s": 0,
+        "pitch": -2,
+        "roll": 2,
+        "motion_var": 0,
+        "battery": 255,
+        "fw_ver": "0.2.0-bench",
+        "trigger": 2,
+        "ts_valid": 1
+      },
+      "event_time": "20261121T040045Z"
+    }
+  },
+  "database_match": {
+    "all_persisted_fields_match": true,
+    "compared_columns": [
+      "device_id",
+      "ts",
+      "session_id",
+      "posture_class",
+      "bad_duration_s",
+      "pitch",
+      "roll",
+      "motion_var",
+      "battery",
+      "fw_ver",
+      "trigger_type"
+    ],
+    "row": {
+      "id": 297,
+      "device_id": "neck-001",
+      "session_id": "4b43194be4be",
+      "ts": 1795233645,
+      "posture_class": 3,
+      "bad_duration_s": 0,
+      "pitch": -2,
+      "roll": 2,
+      "motion_var": 0,
+      "battery": 255,
+      "fw_ver": "0.2.0-bench",
+      "trigger_type": 2,
+      "created_at": "2026-11-21 04:00:47.887712"
+    }
+  },
+  "not_database_columns": [
+    "ts_valid",
+    "event_time"
+  ],
+  "formal_cloud_verified": false
+}

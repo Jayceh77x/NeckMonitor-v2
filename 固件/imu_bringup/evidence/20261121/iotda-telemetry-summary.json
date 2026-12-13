@@ -1,0 +1,88 @@
+{
+  "log": "iotda_telemetry_test_20261121_115636.log",
+  "samples": 2056,
+  "reset_requested": true,
+  "pre_reset_buffered_rows_excluded": 0,
+  "boot_messages": [
+    "ESP-ROM:esp32c3-api1-20210207",
+    "rst:0x15 (USB_UART_CHIP_RESET),boot:0x9 (SPI_FAST_FLASH_BOOT)"
+  ],
+  "duration_s": 102.94962,
+  "mean_output_hz": 19.96121986657163,
+  "interval_min_us": 3979.0,
+  "interval_max_us": 120069.0,
+  "gaps_over_75ms": 5,
+  "gaps_over_150ms": 0,
+  "nonpositive_intervals": 0,
+  "wifi_connected_messages": [
+    "I (4681) network: WIFI CONNECTED: IPv4=[redacted]"
+  ],
+  "time_sync_messages": [
+    "I (6883) network: TIME SYNC OK: UTC=2026-11-21T03:56:43Z unix=1795233403 ts_valid=1"
+  ],
+  "calibration_messages": [
+    "I (32525) imu: CALIBRATION OK: gyro bias -0.1782, -2.6522, 0.0873 dps; bench zero -21.63, -123.41 deg"
+  ],
+  "network_status_messages": [
+    "I (2299) network: STATUS wifi=0 ts_valid=0 mqtt=0",
+    "I (32303) network: STATUS wifi=1 ts_valid=1 mqtt=1",
+    "I (62303) network: STATUS wifi=1 ts_valid=1 mqtt=1",
+    "I (92303) network: STATUS wifi=1 ts_valid=1 mqtt=1"
+  ],
+  "errors": [],
+  "mqtt_connected_messages": [
+    "I (8730) iotda: IOTDA CONNECTED: device=neck-001 TLS verified; manual bench sync available"
+  ],
+  "tls_bundle_messages": [],
+  "auth_self_test_messages": [
+    "I (7300) iotda: AUTH SELFTEST OK: public HMAC vector verified"
+  ],
+  "mqtt_tested": true,
+  "sync_requested": true,
+  "sync_sent_count": 1,
+  "sync_errors": [],
+  "window_ready_messages": [
+    "I (37678) telemetry: WINDOW READY: 101 samples covering 5 seconds; bench only"
+  ],
+  "report_json_count": 1,
+  "published_properties": 1,
+  "published_properties_meaning": "REPORT QUEUED count; not evidence of business persistence",
+  "report_queued_count": 1,
+  "report_queued": [
+    {
+      "line": 890,
+      "msg_id": 33494,
+      "puback_line": 896
+    }
+  ],
+  "puback_messages": [
+    {
+      "line": 896,
+      "msg_id": 33494,
+      "matched_report": true
+    },
+    {
+      "line": 952,
+      "msg_id": 46208,
+      "matched_report": false
+    },
+    {
+      "line": 1044,
+      "msg_id": 5442,
+      "matched_report": false
+    },
+    {
+      "line": 1161,
+      "msg_id": 29398,
+      "matched_report": false
+    }
+  ],
+  "puback_matched_reports": 1,
+  "all_queued_reports_pubacked": true,
+  "unmatched_puback_count": 3,
+  "shadow_response_count": 3,
+  "shadow_matches": true,
+  "shadow_latest_matches": true,
+  "backend_persistence_verified": false,
+  "backend_persistence_note": "This capture does not inspect backend or database writes."
+}

@@ -1,0 +1,91 @@
+{
+  "log": "iotda_telemetry_test_20261110_222008.log",
+  "samples": 1960,
+  "reset_requested": true,
+  "pre_reset_buffered_rows_excluded": 7,
+  "boot_messages": [
+    "ESP-ROM:esp32c3-api1-20210207",
+    "rst:0x15 (USB_UART_CHIP_RESET),boot:0xf (SPI_FAST_FLASH_BOOT)"
+  ],
+  "duration_s": 97.949492,
+  "mean_output_hz": 20.000103726928977,
+  "interval_min_us": 48295.0,
+  "interval_max_us": 51805.0,
+  "gaps_over_75ms": 0,
+  "gaps_over_150ms": 0,
+  "nonpositive_intervals": 0,
+  "wifi_connected_messages": [
+    "I (3511) network: WIFI CONNECTED: IPv4=[redacted]"
+  ],
+  "time_sync_messages": [
+    "I (6558) network: TIME SYNC OK: UTC=2026-11-10T14:20:17Z unix=1794320417 ts_valid=1"
+  ],
+  "calibration_messages": [
+    "I (65845) imu: CALIBRATION OK: gyro bias -0.1944, -2.6871, 0.0368 dps; bench zero -29.33, -115.32 deg"
+  ],
+  "network_status_messages": [
+    "I (2287) network: STATUS wifi=0 ts_valid=0 mqtt=0",
+    "I (17292) network: STATUS wifi=1 ts_valid=1 mqtt=1",
+    "I (32292) network: STATUS wifi=1 ts_valid=1 mqtt=1",
+    "I (47292) network: STATUS wifi=1 ts_valid=1 mqtt=1",
+    "I (62292) network: STATUS wifi=1 ts_valid=1 mqtt=1",
+    "I (77292) network: STATUS wifi=1 ts_valid=1 mqtt=1",
+    "I (92792) network: STATUS wifi=1 ts_valid=1 mqtt=1"
+  ],
+  "errors": [],
+  "mqtt_connected_messages": [
+    "I (9019) iotda: IOTDA CONNECTED: device=neck-001 TLS verified; manual bench sync available"
+  ],
+  "tls_bundle_messages": [],
+  "auth_self_test_messages": [
+    "I (6788) iotda: AUTH SELFTEST OK: public HMAC vector verified"
+  ],
+  "mqtt_tested": true,
+  "sync_requested": true,
+  "sync_sent_count": 1,
+  "sync_errors": [],
+  "window_ready_messages": [
+    "I (70949) telemetry: WINDOW READY: 101 samples covering 5 seconds; bench only"
+  ],
+  "report_json_count": 1,
+  "published_properties": 1,
+  "published_properties_meaning": "REPORT QUEUED count; not evidence of business persistence",
+  "report_queued_count": 1,
+  "report_queued": [
+    {
+      "line": 1565,
+      "msg_id": 25596,
+      "puback_line": 1586
+    }
+  ],
+  "puback_messages": [
+    {
+      "line": 1586,
+      "msg_id": 25596,
+      "matched_report": true
+    },
+    {
+      "line": 1633,
+      "msg_id": 51409,
+      "matched_report": false
+    },
+    {
+      "line": 1737,
+      "msg_id": 18273,
+      "matched_report": false
+    },
+    {
+      "line": 1851,
+      "msg_id": 49559,
+      "matched_report": false
+    }
+  ],
+  "puback_matched_reports": 1,
+  "all_queued_reports_pubacked": true,
+  "unmatched_puback_count": 3,
+  "shadow_response_count": 3,
+  "shadow_matches": true,
+  "shadow_latest_matches": true,
+  "backend_persistence_verified": false,
+  "backend_persistence_note": "This capture does not inspect backend or database writes."
+}

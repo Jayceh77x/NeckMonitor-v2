@@ -1,0 +1,16 @@
+{
+  "checked_at_utc": "2026-11-21T04:25:54.688937+00:00",
+  "github_main": "6d2f3854ce3a569bc6f1621bf5fd91ab1d140bfc",
+  "local_head": "81c1553a2a57db59e13337998bd01206f859a2c3",
+  "tracked_trees_equal": true,
+  "deployed_urls_found_in_repository": false,
+  "formal_cloud_verified": false,
+  "battery_status": "conditionally suitable; vendor specifications and electrical tests pending",
+  "iotda_shadow_matches": 3,
+  "local_browser_checks": 11,
+  "live_sqlite_match": true,
+  "python_regressions_passed": 22,
+  "pcb_revision": "R0.2",
+  "quiet_stop_verified": true,
+  "manufacturing_release": false
+}

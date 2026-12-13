@@ -132,6 +132,35 @@ def run_checks(root):
 
 
 class CaptureTelemetrySyntheticTests(unittest.TestCase):
+    def test_eco_diagnostics_wait_for_ready_and_restore_quiet(self):
+        import tempfile
+        script = Path(__file__).resolve().parents[1] / 'tools' / 'capture_wifi_test.py'
+        spec = importlib.util.spec_from_file_location('eco_capture_test', script)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        class FakeSerial:
+            writes = []
+            def __init__(self, *args, **kwargs):
+                self.parts = [b'Manual sync: type ', b's + Enter\nManual sync: type s + Enter\n',
+                              b'telemetry: WINDOW READY\ntelemetry: WINDOW READY\n']
+                self.in_waiting = 100
+            def __enter__(self): return self
+            def __exit__(self, *args): pass
+            def read(self, *args): return self.parts.pop(0) if self.parts else b''
+            def write(self, data): self.writes.append(data); return len(data)
+            def flush(self): pass
+        args = argparse.Namespace(sync=True, mqtt=True, reset=False, diagnostics=True,
+                                  port='FAKE_ONLY', duration=1)
+        ticks = iter(i * .1 for i in range(20))
+        with tempfile.TemporaryDirectory(prefix='eco-capture-') as temporary:
+            fake = types.SimpleNamespace(Serial=FakeSerial, SerialException=OSError)
+            with patch.dict(sys.modules, serial=fake), patch.object(module, 'ROOT', Path(temporary)), \
+                    patch.object(module.time, 'monotonic', side_effect=lambda: next(ticks)), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                path = module.capture(args)
+            self.assertEqual(FakeSerial.writes, [b'v\n', b's\n', b'q\n'])
+            self.assertIn('CAPTURE_DIAG_QUIET_SENT', path.read_text(encoding='utf-8'))
+
     def test_offline_shadow_and_serial_simulation(self):
         root = Path('D:/Espressif/measurements/synthetic_telemetry_validation')
         checks = run_checks(root)

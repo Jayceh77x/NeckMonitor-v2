@@ -21,7 +21,7 @@ FIELDS = ('ts', 'session_id', 'posture_class', 'bad_duration_s', 'pitch',
 HEADER = ('uptime_us,ax_raw,ay_raw,az_raw,gx_raw,gy_raw,gz_raw,calibrated,angle_valid,'
           'pitch_deg,roll_deg,pitch_rel_deg,roll_rel_deg,gx_dps,gy_dps,gz_dps,acc_norm_g,acc_usable').split(',')
 VISIBLE = re.compile(r'network:|iotda:|telemetry:|esp_crt_bundle:|CALIBRATION OK|'
-                     r'Read failed|Guru Meditation|assert failed|CAPTURE_SYNC_')
+                     r'power:|SAMPLE_STATS|Read failed|Guru Meditation|assert failed|CAPTURE_SYNC_|CAPTURE_DIAG_')
 
 
 def capture(args):
@@ -32,6 +32,7 @@ def capture(args):
     ROOT.mkdir(parents=True, exist_ok=True)
     (ROOT / 'latest_wifi_test_path.txt').write_text(str(path), encoding='utf-8')
     sync_attempted = False
+    diagnostics_sent = False
     boot_seen = not args.reset
     with serial.Serial(args.port, 115200, timeout=.25, write_timeout=2) as port, path.open('wb') as log:
         if args.reset:
@@ -55,6 +56,13 @@ def capture(args):
                         boot_seen = True
                     if VISIBLE.search(text):
                         print(text, flush=True)
+                    if (getattr(args, 'diagnostics', False) and boot_seen and not diagnostics_sent
+                            and 'Manual sync: type s' in text):
+                        if port.write(b'v\n') != 2:
+                            raise OSError('Partial diagnostics command write')
+                        diagnostics_sent = True
+                        log.write(b'CAPTURE_DIAG_ENABLED command=v\n')
+                        print('CAPTURE_DIAG_ENABLED command=v', flush=True)
                     if args.sync and boot_seen and not sync_attempted and re.search(r'\bWINDOW READY\b', text):
                         sync_attempted = True
                         try:
@@ -68,6 +76,14 @@ def capture(args):
                         print(marker, flush=True)
                     log.flush()
         finally:
+            if diagnostics_sent:
+                try:
+                    if port.write(b'q\n') != 2:
+                        raise OSError('Partial quiet command write')
+                    port.flush()
+                    log.write(b'CAPTURE_DIAG_QUIET_SENT command=q\n')
+                except (OSError, serial.SerialException):
+                    log.write(b'CAPTURE_DIAG_QUIET_FAILED\n')
             if pending:
                 log.write(pending)
             log.flush()
@@ -329,11 +345,15 @@ def main():
     parser.add_argument('--mqtt', action='store_true')
     parser.add_argument('--sync', action='store_true', help='Send s\\n once after the first WINDOW READY')
     parser.add_argument('--reset', action='store_true')
+    parser.add_argument('--diagnostics', action='store_true',
+                        help='With --reset, enable v diagnostics for Eco test; send q when done')
     parser.add_argument('--port', default='COM14')
     parser.add_argument('--analyze', type=Path, help='Analyze an existing log; never opens a serial port')
     args = parser.parse_args()
     if args.duration <= 0:
         parser.error('duration must be positive')
+    if args.diagnostics and not args.reset and args.analyze is None:
+        parser.error('--diagnostics capture requires --reset to observe the command-ready boot marker')
     path = args.analyze if args.analyze is not None else capture(args)
     analyze(path, args)
 

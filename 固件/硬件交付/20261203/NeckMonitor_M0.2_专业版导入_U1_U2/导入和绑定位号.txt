@@ -1,0 +1,23 @@
+﻿NeckMonitor M0.2 · 专业版导入用 U1 / U2 通孔封装
+
+一、导入和绑定
+解压后，在嘉立创 EDA 专业版选择「文件 → 导入 → KiCad」，逐个选择 .kicad_mod 封装库文件。也可在嘉立创文件迁移助手按 KiCad 库提取流程转换。
+在现有原理图的「工具 → 封装管理器」里选中 U1 或 U2，从导入时选定的库中按下表的名称查找，确认引脚号对应后点「更新」。若已经有 PCB1，使用更新 PCB，把新封装同步进去。
+
+二、孔位
+U1  NM_XIAO_C3_THT_2X7
+两条 1×7 的直插排母。排内针距 2.54 mm，两排孔中心距 15.24 mm。
+俯视，USB-C 朝上。左列从上到下 1–7，右列从上到下 14–8。
+5 对 D4 / SDA，6 对 D5 / SCL，12 对 3V3，13 对 GND。
+BAT+/BAT− 通过背面短线接电池线口，排母间留出出线和插拔空间。
+
+U2  NM_IMU_J4_THT_1X6
+一条 1×6 的 2.54 mm 直插排母。首尾孔距 12.70 mm。
+1 VCC、2 GND、3 SCL、4 SDA、5 SDO/SA0、6 CS。
+丝印标的是排母。按实物 VCC 的方向给 IMU 小板约 23.0×16.3 mm 的板体留位置。
+
+两处均为成品孔 Ø1.02 mm 的金属化通孔，铜盘 1.80 mm；方焊盘为 1 脚。孔径按前一版直插排母设计，打样前用实际排母试配。
+这两份文件按 M0.2 的封装 JSON 和坐标表生成，已核验坐标、孔径和脚号。专业版导入显示尚未实测。
+
+专业版导入 KiCad 指南：https://prodocs.lceda.cn/cn/import-export/import-kicad/
+专业版封装管理器：https://prodocs.lceda.cn/cn/schematic/tools-footprint-manager/
