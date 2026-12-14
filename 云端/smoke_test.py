@@ -18,8 +18,6 @@ if not REAL_STACK:
     os.environ["REDIS_URL"] = "redis://127.0.0.1:1/0"
 print("数据栈：", "真 MySQL/Redis（*_test 库 + Redis db1）" if REAL_STACK else "sqlite + 死端口 Redis（降级路径）")
 
-import time
-
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -54,7 +52,8 @@ with TestClient(app) as client:
     r = client.get("/api/v1/group/overview")
     check("空库群体视图不 500", r.status_code == 200 and r.json()["code"] == 0)
 
-    ts = int(time.time())
+    # Several fixtures add offsets and are queried as today's report.
+    ts = day_bounds(today_cst())[0] + 12 * 3600
     push_body = {
         "resource": "device.property",
         "event": "report",
@@ -195,7 +194,7 @@ with TestClient(app) as client:
         })
     r = client.get("/api/v1/report/daily?device_id=DEV004")
     d = r.json()["data"]
-    check("摘下(class 3)不计不良不新增时长", d["bad_s"] == 0 and d["bad_ratio"] == 0.0 and d["total_s"] == 440,
+    check("首次摘下结束会话，后续 class 3 不再延长", d["bad_s"] == 0 and d["bad_ratio"] == 0.0 and d["total_s"] == 260,
           f"bad_s={d['bad_s']} total_s={d['total_s']}")
 
     r = client.post("/api/v1/events", json={
