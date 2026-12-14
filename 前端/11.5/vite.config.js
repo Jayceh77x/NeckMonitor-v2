@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import { installAnalysis } from './manual-analysis.js'
 
 const cloudPreview = process.env.VITE_API_BASE === '/cloud'
 const cloudReadRoutes = /^\/cloud\/api\/v1\/(?:report\/(?:daily|trend)|group\/overview|device\/neck-001\/status)(?:\?|$)/
@@ -17,7 +18,7 @@ const cloudReadRoutes = /^\/cloud\/api\/v1\/(?:report\/(?:daily|trend)|group\/ov
  *    降一档换取更广的兼容性，代价只有几 KB。
  */
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), { name: 'manual-analysis', configureServer: installAnalysis }],
 
   server: {
     // 绑定所有网卡，方便手机在同一局域网直接访问调试
