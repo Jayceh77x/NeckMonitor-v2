@@ -1,12 +1,13 @@
 /** Explicit demo mode; API transport alone never proves hardware provenance. */
 const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '')
-const USE_MOCK = import.meta.env.VITE_DEMO_MODE === 'true'
+export const DEFAULT_MOCK = import.meta.env.VITE_DEMO_MODE === 'true'
 const MOCK_BASE = '/mock'
 const TIMEOUT_MS = 8000
 
 export const DEVICE_ID = (import.meta.env.VITE_DEVICE_ID || '').trim()
 
-export const isMock = USE_MOCK
+export const REPORT_DATE = import.meta.env.VITE_REPORT_DATE || ''
+export const CLOUD_READ_ONLY = API_BASE === '/cloud'
 
 /**
  * 业务错误码 → 人话（契约 v1.4 §3 的码表，逐条对应，新增码须先登记到契约）
@@ -42,7 +43,6 @@ function unwrap(json) {
 }
 
 async function request(path, { method = 'GET', body } = {}) {
-  if (!USE_MOCK && !API_BASE) throw new Error('请配置 VITE_API_BASE，或显式开启 VITE_DEMO_MODE')
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
 
@@ -86,6 +86,7 @@ async function request(path, { method = 'GET', body } = {}) {
 
 /** 真实接口地址拼接 */
 function url(path) {
+  if (!API_BASE) throw new Error('云端数据源未配置（VITE_API_BASE）')
   return `${API_BASE}/api/v1${path}`
 }
 
@@ -112,68 +113,72 @@ function summarizePeriod({ days, points }) {
   return { monitoredDays, totalSeconds, badSeconds, badRatio: totalSeconds ? badSeconds / totalSeconds : null }
 }
 
-export const api = {
-  /** GET /report/daily?device_id={id}&date={YYYY-MM-DD} */
-  async getDaily(deviceId = DEVICE_ID) {
-    if (USE_MOCK) return request(`${MOCK_BASE}/report-daily.json`)
-    if (!deviceId) throw new Error('请配置 VITE_DEVICE_ID')
-    return request(url(`/report/daily?device_id=${encodeURIComponent(deviceId)}`))
-  },
+export function createApi(useMock) {
+  return {
+    /** GET /report/daily?device_id={id}&date={YYYY-MM-DD} */
+    async getDaily(deviceId = DEVICE_ID) {
+      if (useMock) return request(`${MOCK_BASE}/report-daily.json`)
+      if (!deviceId) throw new Error('请配置 VITE_DEVICE_ID')
+      const query = new URLSearchParams({ device_id: deviceId })
+      if (REPORT_DATE) query.set('date', REPORT_DATE)
+      return request(url(`/report/daily?${query}`))
+    },
 
-  /** GET /report/trend?device_id={id}&days=14 */
-  async getTrend(deviceId = DEVICE_ID, days = 14) {
-    if (!USE_MOCK && !deviceId) throw new Error('请配置 VITE_DEVICE_ID')
-    const trend = await request(USE_MOCK ? `${MOCK_BASE}/report-trend.json`
-      : url(`/report/trend?device_id=${encodeURIComponent(deviceId)}&days=${days}`))
-    return { ...trend, periodSummary: summarizePeriod(trend) }
-  },
+    /** GET /report/trend?device_id={id}&days=14 */
+    async getTrend(deviceId = DEVICE_ID, days = 14) {
+      if (!useMock && !deviceId) throw new Error('请配置 VITE_DEVICE_ID')
+      const trend = await request(useMock ? `${MOCK_BASE}/report-trend.json`
+        : url(`/report/trend?device_id=${encodeURIComponent(deviceId)}&days=${days}`))
+      return { ...trend, periodSummary: summarizePeriod(trend) }
+    },
 
-  /** GET /advice?device_id={id} */
-  async getAdvice(deviceId = DEVICE_ID) {
-    if (USE_MOCK) return request(`${MOCK_BASE}/advice.json`)
-    if (!deviceId) throw new Error('请配置 VITE_DEVICE_ID')
-    return request(url(`/advice?device_id=${encodeURIComponent(deviceId)}`))
-  },
+    /** GET /advice?device_id={id} */
+    async getAdvice(deviceId = DEVICE_ID) {
+      if (useMock) return request(`${MOCK_BASE}/advice.json`)
+      if (!deviceId) throw new Error('请配置 VITE_DEVICE_ID')
+      return request(url(`/advice?device_id=${encodeURIComponent(deviceId)}`))
+    },
 
-  /** GET /device/{device_id}/status */
-  async getDeviceStatus(deviceId = DEVICE_ID) {
-    if (USE_MOCK) return request(`${MOCK_BASE}/device-status.json`)
-    if (!deviceId) throw new Error('请配置 VITE_DEVICE_ID')
-    return request(url(`/device/${encodeURIComponent(deviceId)}/status`))
-  },
+    /** GET /device/{device_id}/status */
+    async getDeviceStatus(deviceId = DEVICE_ID) {
+      if (useMock) return request(`${MOCK_BASE}/device-status.json`)
+      if (!deviceId) throw new Error('请配置 VITE_DEVICE_ID')
+      return request(url(`/device/${encodeURIComponent(deviceId)}/status`))
+    },
 
-  /**
-   * POST /advice/{id}/feedback
-   * body: { helpful: boolean, note?: string }   note 最长 255 字符
-   * mock 阶段本地假装成功，保证「有用/没用」按钮可点、有反馈。
-   */
-  async postAdviceFeedback(adviceId, payload) {
-    if (USE_MOCK) {
-      await new Promise((r) => setTimeout(r, 350))
-      return { ok: true }
+    /**
+     * POST /advice/{id}/feedback
+     * body: { helpful: boolean, note?: string }   note 最长 255 字符
+     * mock 阶段本地假装成功，保证「有用/没用」按钮可点、有反馈。
+     */
+    async postAdviceFeedback(adviceId, payload) {
+      if (useMock) {
+        await new Promise((r) => setTimeout(r, 350))
+        return { ok: true }
+      }
+      return request(url(`/advice/${adviceId}/feedback`), {
+        method: 'POST',
+        body: payload
+      })
+    },
+
+    /**
+     * GET /group/overview?date={YYYY-MM-DD}
+     *
+     * 契约 v1.4 §3.7 已定义结构：
+     *   { date, items: [{ rank, device_id, online, total_s, bad_s, bad_ratio, avg_pitch }] }
+     *   - items 按 bad_ratio 降序（同值再按 bad_s 降序），rank 从 1 开始
+     *   - 只包含当日有事件的设备
+     *   - 无数据时 items 为 []（**不是 null**）
+     *
+     * v1.3 时代这里返回 null（结构未定义，不猜）。v1.4 定稿后按契约实现。
+     * date 缺省由后端按 UTC+8 今天取，前端不传时不拼参数。
+     */
+    async getGroupOverview(date = REPORT_DATE) {
+      if (useMock) return request(`${MOCK_BASE}/group-overview.json`)
+      const q = date ? `?date=${encodeURIComponent(date)}` : ''
+      return request(url(`/group/overview${q}`))
     }
-    return request(url(`/advice/${adviceId}/feedback`), {
-      method: 'POST',
-      body: payload
-    })
-  },
-
-  /**
-   * GET /group/overview?date={YYYY-MM-DD}
-   *
-   * 契约 v1.4 §3.7 已定义结构：
-   *   { date, items: [{ rank, device_id, online, total_s, bad_s, bad_ratio, avg_pitch }] }
-   *   - items 按 bad_ratio 降序（同值再按 bad_s 降序），rank 从 1 开始
-   *   - 只包含当日有事件的设备
-   *   - 无数据时 items 为 []（**不是 null**）
-   *
-   * v1.3 时代这里返回 null（结构未定义，不猜）。v1.4 定稿后按契约实现。
-   * date 缺省由后端按 UTC+8 今天取，前端不传时不拼参数。
-   */
-  getGroupOverview(date = null) {
-    if (USE_MOCK) return request(`${MOCK_BASE}/group-overview.json`)
-    const q = date ? `?date=${encodeURIComponent(date)}` : ''
-    return request(url(`/group/overview${q}`))
   }
 }
 

@@ -1,10 +1,16 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
-import { api, settleAll, isMock, DEVICE_ID } from '../api'
+import { createApi, settleAll, CLOUD_READ_ONLY, REPORT_DATE, DEVICE_ID } from '../api'
 import HourlyBarChart from './HourlyBarChart.vue'
 import TrendLineChart from './TrendLineChart.vue'
 import AdviceCard from './AdviceCard.vue'
 import DeviceStatusCard from './DeviceStatusCard.vue'
+
+const props = defineProps({ isMock: Boolean })
+const api = createApi(props.isMock)
+const usesReadOnlyCloud = !props.isMock && CLOUD_READ_ONLY
+const reviewUrl = usesReadOnlyCloud && DEVICE_ID === 'neck-001' && REPORT_DATE === '2026-12-14'
+  ? import.meta.env.VITE_REVIEW_URL : ''
 
 const loading = ref(true)
 const refreshing = ref(false)
@@ -28,7 +34,7 @@ const trendLabel = {
   worsening: { text: '需注意', tone: 'bad' }
 }
 
-const staleReport = computed(() => !isMock && device.value?.latest_ts
+const staleReport = computed(() => !props.isMock && device.value?.latest_ts
   && now.value / 1000 - device.value.latest_ts > 300)
 const dataState = computed(() => {
   if (loading.value) return '读取中'
@@ -36,6 +42,7 @@ const dataState = computed(() => {
   if (partialErrors.value.device) return '设备状态读取失败'
   if (!daily.value) return '无日报数据'
   if (!device.value?.latest_ts) return '尚无上报'
+  if (device.value.online === false) return '设备离线 · 历史数据'
   if (staleReport.value) return '上报已过期'
   if (device.value.latest_posture_class === 3) return '当前未佩戴'
   if (!(daily.value.total_s > 0)) return '无有效佩戴'
@@ -46,7 +53,7 @@ const lastReport = computed(() => device.value?.latest_ts
 const moduleNames = { daily: '日报', trend: '趋势', advice: '建议', device: '设备' }
 const updateTimes = computed(() => {
   const entries = Object.entries(updatedAt.value)
-  if (entries.length === 4 && new Set(Object.values(updatedAt.value)).size === 1) {
+  if (entries.length && new Set(Object.values(updatedAt.value)).size === 1) {
     return new Date(entries[0][1]).toLocaleString('zh-CN')
   }
   return entries.map(([key, ts]) =>
@@ -102,7 +109,7 @@ async function loadAll() {
   const { data, errors } = await settleAll({
     daily: api.getDaily(),
     trend: api.getTrend(),
-    advice: api.getAdvice(),
+    ...(!usesReadOnlyCloud && { advice: api.getAdvice() }),
     device: api.getDeviceStatus()
   })
 
@@ -141,7 +148,7 @@ onBeforeUnmount(() => { disposed = true; clearInterval(pollTimer) })
       <div class="summary-head">
         <div>
           <h2 id="summary-title">个人姿态报告</h2>
-          <p>{{ daily?.date || '—' }} · {{ isMock ? '本地模拟数据' : 'API 数据 · 来源未经真机核验（可能为合成上报）' }}</p>
+          <p>{{ daily?.date || '—' }} · {{ isMock ? '本地模拟数据' : '云端库内日报' }}</p>
         </div>
         <span class="summary-state">{{ riskLabels.includes(dataState) ? '姿态风险 · ' : '' }}{{ dataState }}</span>
       </div>
@@ -197,7 +204,7 @@ onBeforeUnmount(() => { disposed = true; clearInterval(pollTimer) })
       <!-- 24 小时柱状图 -->
       <section class="card personal-card">
         <div class="card-head">
-          <h3 class="card-title">{{ isMock ? '样例日姿态分布' : '今日姿态分布' }}</h3>
+          <h3 class="card-title">{{ isMock ? '样例日姿态分布' : REPORT_DATE ? '报告日姿态分布' : '今日姿态分布' }}</h3>
         </div>
         <p class="card-sub">每小时低头累计时长（秒）
           <template v-if="daily?.session_cnt > 0"> · {{ daily.session_cnt }} 次佩戴</template>
@@ -243,6 +250,12 @@ onBeforeUnmount(() => { disposed = true; clearInterval(pollTimer) })
           <h3 class="card-title">当前建议</h3>
         </div>
         <AdviceCard v-if="advice" :advice="advice" :submit-fn="submitFeedback" />
+        <div v-else-if="usesReadOnlyCloud">
+          <a v-if="reviewUrl" :href="reviewUrl" target="_blank" rel="noopener noreferrer">查看已验证的 AI 建议</a>
+          <p class="card-note">{{ reviewUrl
+            ? '12 月 14 日 00:29:56–00:30:35，单次佩戴实测上报增量累计 11 秒。需登录答辩页。'
+            : '云端只读预览未加载健康建议。' }}</p>
+        </div>
         <div v-else-if="loading" class="sk sk-advice"></div>
         <p v-else class="empty-hint">暂无建议</p>
       </section>

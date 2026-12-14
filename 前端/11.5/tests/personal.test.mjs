@@ -6,9 +6,9 @@ import { ref, computed } from 'vue'
 
 const apiSource = readFileSync(new URL('../src/api.js', import.meta.url), 'utf8')
 function apiContext(env, fetch) {
-  const context = vm.createContext({ env, fetch, AbortController, setTimeout, clearTimeout })
+  const context = vm.createContext({ env, fetch, AbortController, URLSearchParams, setTimeout, clearTimeout })
   vm.runInContext(apiSource.replaceAll('import.meta.env', 'env').replaceAll('export ', '') +
-    '\nglobalThis.result = { api, isMock, DEVICE_ID, settleAll }', context)
+    '\nglobalThis.result = { createApi, api: createApi(DEFAULT_MOCK), isMock: DEFAULT_MOCK, DEVICE_ID, settleAll }', context)
   return context.result
 }
 
@@ -56,7 +56,25 @@ test('configured device is encoded; API failure never falls back', async () => {
   })
   await assert.rejects(client.api.getDaily(), /disconnected/)
   assert.equal(client.isMock, false)
-  assert.deepEqual(calls, ['http://offline.invalid/api/v1/report/daily?device_id=smoke%20%261'])
+  assert.deepEqual(calls, ['http://offline.invalid/api/v1/report/daily?device_id=smoke+%261'])
+})
+
+test('cloud and sample clients keep separate sources across an overlapping switch', async () => {
+  const calls = []
+  const context = apiContext({ VITE_API_BASE: '/cloud', VITE_DEVICE_ID: 'neck-001', VITE_REPORT_DATE: '2026-12-14' },
+    async url => {
+      calls.push(url)
+      return { ok: true, json: async () => ({ code: 0, data: {} }) }
+    })
+  const cloud = context.createApi(false)
+  const sample = context.createApi(true)
+  await Promise.all([cloud.getDaily(), sample.getDaily(), sample.getGroupOverview(), cloud.getGroupOverview()])
+  assert.deepEqual(calls, [
+    '/cloud/api/v1/report/daily?device_id=neck-001&date=2026-12-14',
+    '/mock/report-daily.json',
+    '/mock/group-overview.json',
+    '/cloud/api/v1/group/overview?date=2026-12-14'
+  ])
 })
 
 const source = readFileSync(new URL('../src/components/PersonalView.vue', import.meta.url), 'utf8')
@@ -67,16 +85,16 @@ function personal() {
   let tick, unmount, cleared = false
   const client = apiContext({}, async () => {})
   const resolve = value => fail ? Promise.reject(new Error('disconnected')) : Promise.resolve(value)
-  const context = vm.createContext({ ref, computed, Date, isMock: false, DEVICE_ID: 'smoke-iotda',
+  const context = vm.createContext({ ref, computed, Date, defineProps: () => ({ isMock: false }), CLOUD_READ_ONLY: false, DEVICE_ID: 'smoke-iotda',
     settleAll: client.settleAll,
-    api: { getDaily: () => resolve({ total_s: total, risk_level: 0 }), getTrend: () => resolve({}),
-      getAdvice: () => resolve({}), getDeviceStatus: () => resolve(status) },
+    createApi: () => ({ getDaily: () => resolve({ total_s: total, risk_level: 0 }), getTrend: () => resolve({}),
+      getAdvice: () => resolve({}), getDeviceStatus: () => resolve(status) }),
     onMounted: () => {}, onBeforeUnmount: callback => { unmount = callback },
     setInterval: callback => { tick = callback; return 1 }, clearInterval: () => { cleared = true },
     formatDateCN: x => x,
   })
   vm.runInContext(source.split('<script setup>')[1].split('</script>')[0]
-    .replace(/^import .*$/gm, '') + '\nglobalThis.view = { loadAll, daily, device, monitored, headDown, ratio, dataState, now, updatedAt, partialErrors }', context)
+    .replace(/^import .*$/gm, '').replace('import.meta.env.VITE_REVIEW_URL', 'undefined') + '\nglobalThis.view = { loadAll, daily, device, monitored, headDown, ratio, dataState, now, updatedAt, partialErrors }', context)
   return { view: context.view, setFail: x => { fail = x }, setTotal: x => { total = x },
     setStatus: x => { status = x }, unmount: () => unmount(), get cleared() { return cleared } }
 }
@@ -121,7 +139,7 @@ test('new report refreshes without remount; failure retains values and read time
 })
 
 test('template identifies API provenance and successful read times', () => {
-  assert.match(source, /来源未经真机核验（可能为合成上报）/)
+  assert.match(source, /云端库内日报/)
   assert.match(source, /最近成功读取/)
   assert.match(source, /15000/)
 })

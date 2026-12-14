@@ -1,6 +1,6 @@
 <script setup>
 import { ref, onMounted, computed } from 'vue'
-import { api, isMock, BAD_RATIO_THRESHOLDS } from '../api'
+import { createApi, BAD_RATIO_THRESHOLDS } from '../api'
 import { formatDuration, formatDateCN } from '../utils/format'
 
 /**
@@ -19,6 +19,9 @@ import { formatDuration, formatDateCN } from '../utils/format'
  *    和 /report/trend 的字段）。所以这里不按 bad_ratio 自己算风险等级、不贴
  *    「预警 / 高风险」标签——那会造出第二套口径。分级阈值只用作条形图上的刻度线。
  */
+
+const props = defineProps({ isMock: Boolean })
+const api = createApi(props.isMock)
 
 const loading = ref(true)
 const error = ref('')
@@ -84,7 +87,8 @@ function pitchText(v) {
       <p class="view-sub">{{ viewSub }}</p>
     </div>
 
-    <p v-if="isMock" class="mock-note">示例数据 · 来自本地 mock 文件</p>
+    <p v-if="isMock" class="mock-note">样例数据 · 来自本地文件</p>
+    <p v-else class="view-sub">真实云端 · 库内日报</p>
 
     <div v-if="error" class="state-box">
       <p class="state-text">{{ error }}</p>

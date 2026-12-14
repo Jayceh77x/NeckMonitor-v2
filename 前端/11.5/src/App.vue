@@ -1,5 +1,6 @@
 <script setup>
 import { ref, defineAsyncComponent } from 'vue'
+import { DEFAULT_MOCK } from './api'
 import PersonalView from './components/PersonalView.vue'
 
 /**
@@ -13,6 +14,7 @@ import PersonalView from './components/PersonalView.vue'
  * 改为内联 SVG 线性图标：统一 16px、1.5 描边、跟随文字色，任何平台渲染一致。
  */
 
+const source = ref(DEFAULT_MOCK ? 'sample' : 'cloud')
 const activeTab = ref('personal')
 
 // 群体视图按需加载：首屏不下载它的代码，减少关键路径体积
@@ -100,12 +102,15 @@ function switchTab(key) {
         </button>
       </nav>
 
-      <span class="badge">华为 ICT 创新赛 · 赛题一</span>
+      <select v-model="source" class="source-select" aria-label="数据来源">
+        <option value="cloud">真实云端</option>
+        <option value="sample">样例数据</option>
+      </select>
     </header>
     <div class="layout">
       <main class="content">
-        <PersonalView v-show="activeTab === 'personal'" />
-        <GroupView v-if="activeTab === 'group'" />
+        <PersonalView v-show="activeTab === 'personal'" :key="'personal-' + source" :is-mock="source === 'sample'" />
+        <GroupView v-if="activeTab === 'group'" :key="'group-' + source" :is-mock="source === 'sample'" />
       </main>
     </div>
 
@@ -188,4 +193,17 @@ function switchTab(key) {
 .view-tab:hover { background: var(--surface-2); }
 @media (max-width: 768px) { .desktop-tabs { display: none; } }
 @media (min-width: 769px) { .content { max-width: 1320px; padding-inline: clamp(24px, 4vw, 60px); } }
+</style>
+
+<style scoped>
+.source-select {
+  flex: none;
+  padding: 6px 8px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
 </style>

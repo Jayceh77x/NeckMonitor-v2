@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
+const cloudPreview = process.env.VITE_API_BASE === '/cloud'
+const cloudReadRoutes = /^\/cloud\/api\/v1\/(?:report\/(?:daily|trend)|group\/overview|device\/neck-001\/status)(?:\?|$)/
 /**
  * Vite 构建配置
  *
@@ -19,12 +21,15 @@ export default defineConfig({
 
   server: {
     // 绑定所有网卡，方便手机在同一局域网直接访问调试
-    host: true,
-    port: 5173
-    // 接真接口时可加代理，避开浏览器跨域：
-    // proxy: {
-    //   '/api': { target: 'http://<EIP>:8080', changeOrigin: true }
-    // }
+    host: cloudPreview ? '127.0.0.1' : true,
+    port: cloudPreview ? 5174 : 5173,
+    proxy: cloudPreview ? {
+      '/cloud/': {
+        target: 'http://127.0.0.1:8802',
+        rewrite: path => path.slice('/cloud'.length),
+        bypass: req => req.method !== 'GET' || !cloudReadRoutes.test(req.url) ? false : undefined
+      }
+    } : undefined
   },
 
   build: {
