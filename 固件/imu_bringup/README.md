@@ -51,7 +51,9 @@ XIAO ESP32-C3 与 LSM6DS3TR-C，固件 0.4.2。已保存的热点可用。电脑
 
 设备累计收到 6 次 MQTT 确认，待发和丢弃均为 0。19:44:00 的低头增量为 18 秒，补报后紧接着上报平视。网页每 2 秒查询一次最新状态，观察到 5 次变化。日报累计低头从 184 秒增至 206 秒，与会话增量一致。未独立计时，装置可能轻微滑动。19:50:44 页面显示等待新上报并保留上次记录。当天建议沿用了 19:30:42 的规则文案，未观察到本次设备的 DeepSeek 成功标记。
 
-联调使用[个人页补丁](evidence/20261214/personal-live.patch)，供前端队员在仓库根目录用 `git apply --check 固件/imu_bringup/evidence/20261214/personal-live.patch` 复核。基线为 `a6453d8`。本地设置 `VITE_DEVICE_ID`、`VITE_DEMO_MODE=false` 和 `VITE_API_BASE`，后者填团队 API 根地址或在已转发 `/api/v1/` 的站点设置为 `same-origin`。个人页以设备上报值显示低头秒数。部署与接入由前端、云端队员各自确认。
+实测页面基于 `a6453d8`。随附的[个人页补丁](evidence/20261214/personal-live.patch)已适配后续前端提交 `ffc2915`，保留数据源切换和只读预览。前端队员可在仓库根目录对该基线执行 `git apply --check 固件/imu_bringup/evidence/20261214/personal-live.patch` 复核。合并固件不会自动改动个人页。
+
+本地设置 `VITE_DEVICE_ID`、`VITE_DEMO_MODE=false` 和 `VITE_API_BASE`。后者填团队 API 根地址，或在已转发 `/api/v1/` 的站点设置为 `same-origin`。实时联调时留空 `VITE_REPORT_DATE`。队友提供的 `/cloud` 只读预览仍按选定报告日读取日报，不请求建议接口。样例模式不显示实时姿态卡片。
 
 ## 2026-12-13 历史联调入口
 

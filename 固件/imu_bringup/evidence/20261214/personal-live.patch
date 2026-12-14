@@ -6,7 +6,7 @@ diff --git a/前端/11.5/src/api.js b/前端/11.5/src/api.js
 -const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '')
 +const API_BASE = import.meta.env.VITE_API_BASE === 'same-origin'
 +  ? window.location.origin : (import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '')
- const USE_MOCK = import.meta.env.VITE_DEMO_MODE === 'true'
+ export const DEFAULT_MOCK = import.meta.env.VITE_DEMO_MODE === 'true'
  const MOCK_BASE = '/mock'
  const TIMEOUT_MS = 8000
 @@ -49,6 +50,7 @@
@@ -27,9 +27,9 @@ diff --git a/前端/11.5/src/components/PersonalView.vue b/前端/11.5/src/compo
 +import LivePosture from './LivePosture.vue'
 +import { adviceOrigin } from '../utils/reading'
 
- const loading = ref(true)
- const refreshing = ref(false)
-@@ -93,46 +95,108 @@
+ const props = defineProps({ isMock: Boolean })
+ const api = createApi(props.isMock)
+@@ -100,46 +102,108 @@
  const trendInfo = computed(() => daily.value?.total_s > 0 ? trendLabel[trend.value?.trend] ?? null : null)
  const hasAnyData = computed(() => !!(daily.value || trend.value || advice.value || device.value))
 
@@ -57,7 +57,7 @@ diff --git a/前端/11.5/src/components/PersonalView.vue b/前端/11.5/src/compo
 +    if (disposed) return
 +    const previous = device.value?.latest_ts
 +    const next = result.data.device
-+    if (!result.errors.device && (!next || (!isMock && next.device_id && next.device_id !== DEVICE_ID))) {
++    if (!result.errors.device && (!next || (!props.isMock && next.device_id && next.device_id !== DEVICE_ID))) {
 +      result.errors.device = '设备标识不符或暂无数据'
 +    }
 +    now.value = Date.now()
@@ -80,7 +80,7 @@ diff --git a/前端/11.5/src/components/PersonalView.vue b/前端/11.5/src/compo
 -  const { data, errors } = await settleAll({
 -    daily: api.getDaily(),
 -    trend: api.getTrend(),
--    advice: api.getAdvice(),
+-    ...(!usesReadOnlyCloud && { advice: api.getAdvice() }),
 -    device: api.getDeviceStatus()
 -  })
 -
@@ -89,11 +89,11 @@ diff --git a/前端/11.5/src/components/PersonalView.vue b/前端/11.5/src/compo
 +  // 建议按北京时间自然日生成。无数据转为首次有效监测时再核对一次。
 +  const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)
 +  const firstWear = !(daily.value?.total_s > 0)
-+  if (manual || !advice.value || advice.value.issued_at?.slice(0, 10) !== today) {
++  if (!usesReadOnlyCloud && (manual || !advice.value || advice.value.issued_at?.slice(0, 10) !== today)) {
 +    tasks.advice = api.getAdvice()
 +  }
 +  const result = await settleAll(tasks)
-+  if (!tasks.advice && firstWear && result.data.daily?.total_s > 0 && !disposed) {
++  if (!usesReadOnlyCloud && !tasks.advice && firstWear && result.data.daily?.total_s > 0 && !disposed) {
 +    const suggestion = await settleAll({ advice: api.getAdvice() })
 +    Object.assign(result.data, suggestion.data)
 +    Object.assign(result.errors, suggestion.errors)
@@ -140,8 +140,8 @@ diff --git a/前端/11.5/src/components/PersonalView.vue b/前端/11.5/src/compo
  onMounted(() => {
    loadAll()
 -  pollTimer = setInterval(() => { now.value = Date.now(); loadAll() }, 15000)
-+  pollTimer = setInterval(() => { if (!document.hidden) loadAll(isMock) }, 15000)
-+  if (!isMock) {
++  pollTimer = setInterval(() => { if (!document.hidden) loadAll(props.isMock) }, 15000)
++  if (!props.isMock) {
 +    statusTimer = setInterval(() => {
 +      if (document.hidden) return
 +      now.value = Date.now()
@@ -160,7 +160,7 @@ diff --git a/前端/11.5/src/components/PersonalView.vue b/前端/11.5/src/compo
  </script>
 
  <template>
-@@ -146,13 +210,15 @@
+@@ -153,6 +217,8 @@
          <span class="summary-state">{{ riskLabels.includes(dataState) ? '姿态风险 · ' : '' }}{{ dataState }}</span>
        </div>
 
@@ -168,17 +168,8 @@ diff --git a/前端/11.5/src/components/PersonalView.vue b/前端/11.5/src/compo
 +        :failed="!!partialErrors.device" />
        <dl class="summary-metrics">
          <div>
--          <dt>监测时长</dt>
-+          <dt>今日监测时长</dt>
-           <dd class="num">{{ monitored.value }} <small>{{ monitored.unit }}</small></dd>
-         </div>
-         <div>
--          <dt>低头时长</dt>
-+          <dt>今日低头时长</dt>
-           <dd class="num head-down">{{ headDown.value }} <small>{{ headDown.unit }}</small></dd>
-         </div>
-         <div class="summary-ratio">
-@@ -178,8 +244,9 @@
+           <dt>监测时长</dt>
+@@ -185,8 +251,9 @@
          <div><dt>{{ isMock ? '样例上报' : '最后上报' }}</dt><dd>{{ lastReport }}</dd></div>
        </dl>
        <p class="read-times">最近成功读取 · {{ updateTimes || '—' }}</p>
@@ -190,7 +181,7 @@ diff --git a/前端/11.5/src/components/PersonalView.vue b/前端/11.5/src/compo
        </button>
        </div>
      </section>
-@@ -240,9 +307,11 @@
+@@ -247,9 +314,11 @@
        <!-- 建议与设备 -->
        <section class="card personal-card">
          <div class="card-head">
@@ -202,10 +193,10 @@ diff --git a/前端/11.5/src/components/PersonalView.vue b/前端/11.5/src/compo
 +        </div>
 +        <p v-if="advice && !isMock" class="card-sub" data-issued>生成于 {{ advice.issued_at?.slice(0, 19).replace('T', ' ') || '未知时间' }} · 当天复用</p>
 +        <AdviceCard v-if="advice" :key="advice.advice_id" :advice="advice" :submit-fn="submitFeedback" />
-         <div v-else-if="loading" class="sk sk-advice"></div>
-         <p v-else class="empty-hint">暂无建议</p>
-       </section>
-@@ -395,6 +464,7 @@
+         <div v-else-if="usesReadOnlyCloud">
+           <a v-if="reviewUrl" :href="reviewUrl" target="_blank" rel="noopener noreferrer">查看已验证的 AI 建议</a>
+           <p class="card-note">{{ reviewUrl
+@@ -408,6 +477,7 @@
      border-color: #d9dfe9;
    }
    .summary-head { grid-column: 1 / -1; }
