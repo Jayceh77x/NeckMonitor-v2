@@ -268,6 +268,9 @@ unsigned wear_step(wear_tracker_t *t, const feature_window_t *window,
     current.data.trigger = 1;
     int next = classify(current.data.pitch, t->state);
     current.data.posture_class = next;
+    // Both sides of a 1 <-> 2 boundary are already bad. Count the interval
+    // crossing that boundary too, even if a candidate later bounces back.
+    if (t->state && t->candidate && next) t->remainder_us += dt;
     const bool entering = t->candidate != next;
     t->candidate = next;
     if (entering) t->candidate_us = 0;
@@ -277,15 +280,17 @@ unsigned wear_step(wear_tracker_t *t, const feature_window_t *window,
         if (t->candidate_us < 2000000) return 0;
         // The server counts seconds only on classes 1/2. Close the prior
         // segment at its last matching sample BEFORE sending recovery.
+        // The confirmation interval belongs to the new grade. It has
+        // already accrued above when both grades are non-zero.
+        if (t->state && next) t->remainder_us -= t->candidate_us;
         if (t->state && t->remainder_us >= 1000000) events[n++] = delta(t);
+        t->remainder_us = next ? t->remainder_us + t->candidate_us : 0;
         t->state = next;
-        t->remainder_us = next ? t->candidate_us : 0;
         t->candidate_us = 0;
         t->last_match = current;
         events[n++] = delta(t);
     } else {
         t->last_match = current;
-        if (next && !entering) t->remainder_us += dt;
         if (t->remainder_us >= 60000000) events[n++] = delta(t);
     }
     return n;

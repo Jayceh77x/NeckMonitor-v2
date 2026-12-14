@@ -1,6 +1,6 @@
 # XIAO ESP32-C3 + RTrobot LSM6DS3TRC 固件与联调
 
-## 0.4.2 开机、佩戴和上报
+## 0.4.3 开机、佩戴和上报
 
 日常只操作电池开关。已配网时无需电脑、蓝牙客户端、USB 或 BOOT。换热点才需要重新配网。主板接着 USB 时，电池开关不能让整机断电。
 
@@ -22,7 +22,8 @@
 - 连续稳定约 5 秒才自动结束。原判据为两轴各在 ±12° 内且加速度方差和小于 0.00005 g²。0.4.2 也接受整个窗口都在 17° 内、两轴各自的最大值与最小值之差均小于 1°、加速度方差和小于 0.0005 g² 的放置状态。仅凭 IMU 不能可靠区分手持、滑动和实际佩戴。
 - 按本机固定方向，前倾角取平视参考横滚角减去当前横滚角并处理 ±180° 跨界，侧倾角取传感器俯仰角相对参考的变化。佩戴上报采用最近 21 帧中位数，单位 0.01°。CSV 仍为原传感器坐标。前倾达到 15° 和 35° 分别进入 1、2 档，回落阈值为 13° 和 33°。持续 2 秒才确认切换。固件用实验阈值分类，不能作为人工标注。
 - 持续低头每新增 60 秒上报一次。无变化的平视不发心跳。切换时先按末次匹配的低头样本结算剩余整秒，再发送新状态。云端只累计类别 1、2 的增量。手动和自动共用未上报秒数。有效窗口中断时不跨缺口计时。电量 255 表示未测。原始六轴数据留在本地。
-- 首次校时前不创建会话。校时后断网，事件按顺序暂存在 RAM，最多 200 条。队列满或内存不足时记录 `WEAR DROP`。出队以 QoS 1 确认为准。重连后按序补传，发送至少间隔 1 秒，保留原始时间戳和会话 ID。当前构建用于联网与佩戴联调，未实现 03:00 每日基线、无事件深睡和掉电持久化。
+- 0.4.3 在轻度与重度低头之间切换时保留不足一秒的余量。恢复平视或摘下后结束本段累计。仅改变时长计算，分类阈值和云端字段不变。
+- 首次校时前不创建会话。校时后断网，事件按顺序暂存在 RAM，队列最多 200 条。普通事件在队列满或内存不足时仍可能丢弃并记录 `WEAR DROP`。0.4.3 单独暂存摘下时最后一笔增量和结束标记，队列腾出位置后按序加入，内存紧张时可用预留节点。两条都入队前保持结束中，暂不启动下个会话。出队以 QoS 1 确认为准。重连后按序补传，发送至少间隔 1 秒，保留原始时间戳和会话 ID。当前构建未实现 03:00 每日基线、无事件深睡和掉电持久化。关机前应先确认补传完成。
 
 ### 2026-12-14 纯电池实测（北京时间）
 
@@ -295,6 +296,10 @@ New-Item -ItemType Directory -Force D:\Espressif\builds | Out-Null
 gcc -std=c11 -Wall -Wextra -Werror -I main main/posture.c tests/posture_test.c -o D:\Espressif\builds\posture_test.exe -lm
 & D:\Espressif\builds\posture_test.exe
 gcc -std=c11 -Wall -Wextra -Werror -I main main/features.c tests/features_test.c -o D:\Espressif\builds\features_test.exe -lm
+gcc -std=c11 -Wall -Wextra -Werror -I main tests/outbox_test.c -o D:\Espressif\builds\outbox_test.exe
+gcc -std=c11 -Wall -Wextra -Werror -I optional/ble_wifi optional/ble_wifi/capture_store.c tests/capture_store_test.c -o D:\Espressif\builds\capture_store_test.exe
+D:\Espressif\builds\outbox_test.exe
+D:\Espressif\builds\capture_store_test.exe
 & D:\Espressif\builds\features_test.exe
 ```
 

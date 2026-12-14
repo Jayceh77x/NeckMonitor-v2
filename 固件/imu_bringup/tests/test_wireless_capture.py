@@ -15,6 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import wireless_capture as wc
 from capture_sequence import CSV_HEADER
 from capture_wear_repeat import PHASES
+from wear_plans import PLANS
+from review_wear import review
 
 
 def frame(i):
@@ -101,6 +103,66 @@ class WirelessTests(unittest.TestCase):
         self.assertNotIn("自然平视", (folder / "动作时间表.txt").read_text("utf-8"))
         with self.assertRaises(ValueError):
             wc.save_record(info, raw, "", "test", {"rid": "aaaaaaaa"}, self.root)
+
+    def test_plans_use_observed_cue_time_not_assumed_frame_count(self):
+        info, raw = record(3000)
+        raw = raw[:100*56] + raw[101*56:]
+        info = replace(info, count=2999, crc=f"{zlib.crc32(raw):08x}")
+        for name, phases in PLANS.items():
+            self.assertEqual(phases[0][0], 0)
+            self.assertTrue(all(a < b < 150 for (a, _), (b, _) in zip(phases, phases[1:])))
+            events = dict(rid=info.rid, guided=True, plan=name, phases=phases,
+                          cues=[(t + .013, label) for t, label in phases])
+            folder = wc.save_record(info, raw, "test", "test", events, self.root)
+            with (folder / "提示区间.csv").open(encoding="utf-8-sig") as file:
+                spans = list(csv.reader(file))[1:]
+            self.assertEqual(len(spans), len(phases))
+            self.assertEqual(spans[0][4], "3")
+            self.assertEqual(int(spans[1][4]), phases[1][0] * 20 + 2)
+            self.assertEqual(spans[-1][5], "3000")
+            self.assertTrue(all(row[-1] == "仅提示，待核实" for row in spans))
+            self.assertIn("无现场标记", (folder / "动作时间表.txt").read_text("utf-8"))
+            summary = list(review(folder))
+            self.assertEqual(len(summary), len(phases))
+            self.assertEqual(summary[0][8], 0)
+            self.assertIn("缺帧", summary[0][9])
+            self.assertEqual(summary[-1][9], "通过")
+            (folder / "连续动作.csv").write_text("wrong")
+            with self.assertRaises(ValueError):
+                list(review(folder))
+
+    def test_zero_frame_recovery_requires_explicit_token_and_new_status(self):
+        torn = wc.Status.parse(b"NM1 torn 10203040 0 00000000 0 0 1 1 0")
+        empty = replace(torn, state="empty")
+
+        class Fake:
+            def __init__(self):
+                self.now = torn
+                self.writes = []
+
+            async def status(self, command=b"S"):
+                if command == b"S":
+                    return self.now
+                self.writes.append(command)
+                return empty
+
+        device = Fake()
+        token = "RESET-10203040"
+        for bad in (replace(torn, state="fault"), replace(torn, state="partial"),
+                    replace(torn, state="saved"), replace(torn, count=1), replace(torn, rid="ffffffff")):
+            with self.assertRaises(RuntimeError):
+                asyncio.run(wc.reset_torn(device, bad, token))
+            device.now = bad
+            with self.assertRaises(RuntimeError):
+                asyncio.run(wc.reset_torn(device, torn, token))
+        device.now = torn
+        with self.assertRaises(RuntimeError):
+            asyncio.run(wc.reset_torn(device, torn, None))
+        with self.assertRaises(RuntimeError):
+            asyncio.run(wc.clear_verified(device, torn, torn.rid))
+        self.assertEqual(device.writes, [])
+        self.assertEqual(asyncio.run(wc.reset_torn(device, torn, token)), empty)
+        self.assertEqual(device.writes, [struct.pack("<cI", b"F", 0x10203040)])
 
     def test_validation_rejects_crc_size_time_and_flags(self):
         info, raw = record(3)

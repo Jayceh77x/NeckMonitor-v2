@@ -1,4 +1,4 @@
-#include "capture.h"
+#include "capture_store.h"
 
 #include <inttypes.h>
 #include <stddef.h>
@@ -20,30 +20,17 @@
 #include "protocomm_ble.h"
 #include "protocomm_security1.h"
 
-#define PAGE_SIZE 4096
-#define PER_PAGE 72
-#define MAGIC 0x31434d4eU
 #define DURATION_US INT64_C(150000000)
 #define WINDOW_MS 300000U
 #define COUNTDOWN_US 3000000
 #define TAG "nm_capture"
 
-// A sector is self-contained. Program the header last to commit this page.
-// Reboot only exposes a contiguous prefix of verified, committed pages.
-typedef struct {
-    uint32_t magic, id, index, count;
-    int64_t start_us, wall_ms;
-    uint32_t drops, final, rolling_crc;
-    uint32_t reserved[4], header_crc;
-    capture_sample_t rows[PER_PAGE];
-} page_t;
-_Static_assert(sizeof(page_t) == PAGE_SIZE, "page layout");
 static page_t page;
 static const esp_partition_t *part;
 static SemaphoreHandle_t lock;
 static QueueHandle_t samples;
-static enum { EMPTY, RECORDING, SAVED, PARTIAL, ERASING, FAULT } state;
-static const char *names[] = {"empty", "recording", "saved", "partial", "erasing", "fault"};
+static capture_state_t state;
+static const char *names[] = {"empty", "recording", "saved", "partial", "erasing", "fault", "torn"};
 static uint32_t id, committed, next_page, buffered, rolling_crc;
 static int64_t start_us, wall_ms;
 static atomic_uint drops, last_ready_ms, activity_ms;
@@ -74,37 +61,22 @@ static uint32_t data_crc(void)
     return esp_rom_crc32_le(rolling_crc, (const uint8_t *)page.rows, page.count * sizeof(page.rows[0]));
 }
 
+static bool read_page(unsigned index, page_t *dst)
+{
+    return esp_partition_read(part, index * PAGE_SIZE, dst, sizeof(*dst)) == ESP_OK;
+}
+
 static void recover(void)
 {
-    state = EMPTY;
-    for (unsigned i = 0; i < part->size / PAGE_SIZE; ++i) {
-        if (esp_partition_read(part, i * PAGE_SIZE, &page, sizeof(page)) != ESP_OK) {
-            state = FAULT;
-            return;
-        }
-        if (page.magic == UINT32_MAX) {
-            if (!i) {
-                // Power loss during first page write or erasure.
-                for (unsigned j = 0; j < PAGE_SIZE; ++j)
-                    if (((uint8_t *)&page)[j] != 0xff) state = FAULT;
-            }
-            return;
-        }
-        if (page.magic != MAGIC || page.index != i || page.header_crc != header_crc() ||
-            page.count > PER_PAGE || (!page.final && page.count != PER_PAGE) ||
-            (i && (page.id != id || page.start_us != start_us)) || page.rolling_crc != data_crc()) {
-            state = committed ? PARTIAL : FAULT;
-            return;
-        }
-        id = page.id;
-        start_us = page.start_us;
-        wall_ms = page.wall_ms;
-        atomic_store(&drops, page.drops);
-        committed += page.count;
-        rolling_crc = page.rolling_crc;
-        state = page.final == 1 ? SAVED : PARTIAL;
-        if (page.final) return;
-    }
+    recovery_t r = capture_scan(&page, part->size / PAGE_SIZE, read_page, esp_rom_crc32_le);
+    state = r.state;
+    id = r.id;
+    start_us = r.start_us;
+    wall_ms = r.wall_ms;
+    committed = r.committed;
+    rolling_crc = r.rolling_crc;
+    buffered = next_page = 0;
+    atomic_store(&drops, r.drops);
 }
 
 static void flush_page(unsigned final)
@@ -124,8 +96,8 @@ static void flush_page(unsigned final)
     if (off + PAGE_SIZE > part->size ||
         (buffered && esp_partition_write(part, off + header, page.rows, buffered * sizeof(page.rows[0])) != ESP_OK) ||
         esp_partition_write(part, off, &page, header) != ESP_OK) {
-        state = committed ? PARTIAL : FAULT;
         atomic_store(&receiving, false);
+        recover();
         return;
     }
     rolling_crc = page.rolling_crc;
@@ -134,7 +106,8 @@ static void flush_page(unsigned final)
     ++next_page;
     if (final) {
         atomic_store(&receiving, false);
-        state = final == 1 ? SAVED : PARTIAL;
+        if (!committed) recover();
+        else state = final == 1 ? SAVED : PARTIAL;
         ESP_LOGI(TAG, "Finished: %s, samples=%u", names[state], (unsigned)committed);
     }
 }
@@ -169,7 +142,8 @@ static void writer(void *unused)
             id = committed = buffered = next_page = rolling_crc = 0;
             start_us = wall_ms = 0;
             atomic_store(&drops, 0);
-            state = ok ? EMPTY : FAULT;
+            if (ok) state = EMPTY;
+            else recover();
         } else if (state == RECORDING) {
             if (have && s.us >= start_us) {
                 if (s.us < start_us + DURATION_US) {
@@ -260,8 +234,12 @@ static esp_err_t command(uint32_t session, const uint8_t *in, ssize_t len,
         memcpy(&first, in + 5, 4);
         if (read_rows(buf, first, in[9])) *size = in[9] * sizeof(capture_sample_t);
     } else if (len == 5 && in[0] == 'C' && wanted == id &&
-               (state == SAVED || state == PARTIAL || state == FAULT)) {
+               (state == SAVED || state == PARTIAL) && committed) {
         state = ERASING;
+    } else if (len == 5 && in[0] == 'F' && state == TORN && wanted == id) {
+        // Only a positively identified, zero-frame torn record may be reset.
+        recover();
+        if (state == TORN && !committed && wanted == id) state = ERASING;
     }
     if (!*size) {
         *size = snprintf((char *)buf, 200, "NM1 %s %08" PRIx32 " %" PRIu32 " %08" PRIx32

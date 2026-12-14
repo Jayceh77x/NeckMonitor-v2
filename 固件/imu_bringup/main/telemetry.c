@@ -1,5 +1,6 @@
 #include "telemetry.h"
 #include "features.h"
+#include "outbox.h"
 #include "iotda.h"
 #include "network.h"
 #include "network_config.h"
@@ -43,41 +44,21 @@ void telemetry_feed(const float acc_g[3], float pitch_deg, float roll_deg,
 }
 
 // RAM only. Store compact events, never raw samples or pre-rendered JSON.
-typedef struct pending {
-    wear_event_t event;
-    char session[13];
-    struct pending *next;
-} pending_t;
-static pending_t *front, *back;
-static unsigned backlog, dropped;
+static outbox_t reports;
+static unsigned dropped;
 
-static void remember(const char *session, wear_event_t event)
+static bool remember(const char *session, wear_event_t event)
 {
-    pending_t *item = backlog < 200 ? malloc(sizeof(*item)) : NULL;
-    if (!item) {
+    if (!iotda_is_connected()) event.data.trigger = 4;
+    if (!outbox_push(&reports, session, event, false)) {
         ++dropped;
         ESP_LOGE(TAG, "WEAR DROP queue full or out of memory ts=%" PRId64, event.unix_s);
-        return;
+        return false;
     }
-    if (!iotda_is_connected()) event.data.trigger = 4;
-    *item = (pending_t){.event = event};
-    memcpy(item->session, session, sizeof(item->session));
-    if (back) back->next = item;
-    else front = item;
-    back = item;
-    ++backlog;
     ESP_LOGI(TAG, "EVENT ts=%" PRId64 " class=%d delta_s=%d pitch=%d roll=%d trigger=%d backlog=%u",
              event.unix_s, event.data.posture_class, event.data.bad_duration_s,
-             event.data.pitch, event.data.roll, event.data.trigger, backlog);
-}
-
-static void pop_event(void)
-{
-    pending_t *done = front;
-    front = done->next;
-    if (!front) back = NULL;
-    free(done);
-    --backlog;
+             event.data.pitch, event.data.roll, event.data.trigger, reports.backlog);
+    return true;
 }
 
 static void new_session(char session_id[13])
@@ -100,11 +81,11 @@ static void confirm_front(int msg_id)
 {
     ++confirmed;
     confirmed_id = msg_id;
-    confirmed_ts = front->event.unix_s;
-    confirmed_class = front->event.data.posture_class;
-    confirmed_delta = front->event.data.bad_duration_s;
-    memcpy(confirmed_session, front->session, sizeof(confirmed_session));
-    pop_event();
+    confirmed_ts = reports.front->event.unix_s;
+    confirmed_class = reports.front->event.data.posture_class;
+    confirmed_delta = reports.front->event.data.bad_duration_s;
+    memcpy(confirmed_session, reports.front->session, sizeof(confirmed_session));
+    outbox_pop(&reports);
 }
 
 #ifdef NM_CAPTURE
@@ -117,7 +98,7 @@ static void link_status(const char *phase, bool ready, bool synced, int pitch)
         "\"acked\":%u,\"ts\":%" PRId64 ",\"session_id\":\"%s\","
         "\"class\":%d,\"delta\":%d,\"msg_id\":%d}",
         network_is_connected(), synced, iotda_is_connected(), ready, phase, pitch,
-        backlog, dropped, confirmed, confirmed_ts, confirmed_session,
+        reports.backlog, dropped, confirmed, confirmed_ts, confirmed_session,
         confirmed_class, confirmed_delta, confirmed_id);
     if (n > 0 && (size_t)n < sizeof(status)) capture_set_link_status(status, n);
 }
@@ -129,6 +110,7 @@ static void telemetry_task(void *arg)
     new_session(session_id);
     ESP_LOGI(TAG, "IDLE session=%s fw=" FEATURE_FW " battery=255 (unmeasured)", session_id);
     wear_tracker_t wear = {0};
+    closing_t closing = {0};
     bool wearing = false, finish = false, manual_shadow = false;
     bool automatic_session = false, inhibit_start = false;
     int64_t arm_us = 0, last_tx_us = 0, next_attempt_us = 0;
@@ -223,14 +205,14 @@ static void telemetry_task(void *arg)
                      pending_id, manual_shadow && power_diagnostics_enabled());
         } else if (delivery == IOTDA_EXPIRED) {
             waiting_ack = false;
-            front->event.data.trigger = 4;
+            reports.front->event.data.trigger = 4;
             next_attempt_us = now_us + 1000000;
-            ESP_LOGW(TAG, "REPORT EXPIRED msg_id=%d; retry same ts=%" PRId64, pending_id, front->event.unix_s);
+            ESP_LOGW(TAG, "REPORT EXPIRED msg_id=%d; retry same ts=%" PRId64, pending_id, reports.front->event.unix_s);
         } else if (waiting_ack && now_us >= ack_deadline_us) {
             ack_deadline_us = now_us + 5000000;
             ESP_LOGW(TAG, "REPORT ACK PENDING msg_id=%d; waiting for MQTT outbox", pending_id);
         }
-        if (next_shadow_us && (front || !power_diagnostics_enabled())) next_shadow_us = 0;
+        if (next_shadow_us && (reports.front || !power_diagnostics_enabled())) next_shadow_us = 0;
         if (next_shadow_us && now_us >= shadow_deadline_us) {
             next_shadow_us = 0;
             ESP_LOGW(TAG, "SHADOW diagnostic deadline reached; no saved-property claim");
@@ -280,16 +262,25 @@ static void telemetry_task(void *arg)
                 ESP_LOGI(TAG, "WEAR waiting: window=%d time=%d; keep looking ahead", ready, synced);
             }
         } else if (finish) {
-            if (synced && unix_s > wear.last_match.unix_s) {
-                count_events = wear_end(&wear, unix_s, events);
-                if (automatic_session && position == WEAR_REST && count_events) {
+            if (!closing.count && synced && unix_s > wear.last_match.unix_s) {
+                closing.count = wear_end(&wear, unix_s, closing.events);
+                if (automatic_session && position == WEAR_REST && closing.count) {
+                    feature_snapshot_t *last = &closing.events[closing.count - 1].data;
                     // Report the placement measurement on the explicit end record.
-                    events[count_events - 1].data = snapshot;
-                    events[count_events - 1].data.posture_class = 3;
-                    events[count_events - 1].data.trigger = 1;
+                    *last = snapshot;
+                    last->posture_class = 3;
+                    last->bad_duration_s = 0;
+                    last->trigger = 1;
                 }
+            }
+            // Keep the old session and immutable end time until BOTH events
+            // are queued. Still service MQTT below so a full FIFO can drain.
+            if (closing.count && outbox_finish(&reports, session_id, &closing, iotda_is_connected())) {
+                last_event_s = closing.events[closing.count - 1].unix_s;
+                ESP_LOGI(TAG, "WEAR END session=%s ts=%" PRId64, session_id, last_event_s);
+                closing = (closing_t){0};
                 finish = wearing = false;
-                ESP_LOGI(TAG, "WEAR END session=%s", session_id);
+                new_session(session_id);
             }
         } else if (wearing && ready && synced && !putting_down) {
             count_events = wear_step(&wear, &worker_window, &snapshot, unix_s, events);
@@ -301,14 +292,12 @@ static void telemetry_task(void *arg)
             }
         }
         for (unsigned j = 0; j < count_events; ++j) {
-            remember(session_id, events[j]);
-            last_event_s = events[j].unix_s;
+            if (remember(session_id, events[j])) last_event_s = events[j].unix_s;
         }
-        if (count_events && !wearing) new_session(session_id);
 
         // Only explicit user sync reserves an NVS rate slot. Do not write flash
         // every time the posture changes. Never charge the same seconds twice.
-        if (requested && !arm_us && !finish && !putting_down && !waiting_ack && !front && ready && synced &&
+        if (requested && !arm_us && !finish && !putting_down && !waiting_ack && !reports.front && ready && synced &&
             iotda_is_connected() && unix_s > last_event_s &&
             (!wearing || wear.candidate == wear.state)) {
             if ((last_sync_s && unix_s - last_sync_s < 60) ||
@@ -332,15 +321,15 @@ static void telemetry_task(void *arg)
             }
         }
 
-        if (front && !waiting_ack && !iotda_is_connected()) front->event.data.trigger = 4;
-        if (front && !waiting_ack && iotda_is_connected() && synced &&
+        if (reports.front && !waiting_ack && !iotda_is_connected()) reports.front->event.data.trigger = 4;
+        if (reports.front && !waiting_ack && iotda_is_connected() && synced &&
             now_us >= next_attempt_us && (!last_tx_us || now_us - last_tx_us >= 1000000)) {
-            const wear_event_t *event = &front->event;
+            const wear_event_t *event = &reports.front->event;
             time_t when = (time_t)event->unix_s;
             struct tm utc;
             char event_time[17];
             if (gmtime_r(&when, &utc) && strftime(event_time, sizeof(event_time), "%Y%m%dT%H%M%SZ", &utc) == 16 &&
-                features_json(json, sizeof(json), &event->data, front->session, event->unix_s, event_time)) {
+                features_json(json, sizeof(json), &event->data, reports.front->session, event->unix_s, event_time)) {
                 pending_id = iotda_enqueue_properties(json, strlen(json));
                 if (pending_id >= 0) {
                     ESP_LOGI(TAG, "REPORT_JSON %s", json);
@@ -352,13 +341,13 @@ static void telemetry_task(void *arg)
                     ack_deadline_us = now_us + 30000000;
                     // Retain the queue head while ESP-MQTT owns QoS1 retry.
                 } else {
-                    front->event.data.trigger = 4;
+                    reports.front->event.data.trigger = 4;
                     next_attempt_us = now_us + 5000000;
                     ESP_LOGW(TAG, "Report not queued; retry in 5 s");
                 }
             } else {
                 ESP_LOGE(TAG, "Invalid feature payload; report not queued");
-                pop_event();
+                outbox_pop(&reports);
             }
         }
 #ifdef NM_CAPTURE

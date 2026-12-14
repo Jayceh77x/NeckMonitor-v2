@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 #define FEATURE_SAMPLES 101
-#define FEATURE_FW "0.4.2"
+#define FEATURE_FW "0.4.3"
 
 /* Portable bench statistics. Acceleration is in g; time is monotonic us.
  * The motion_var scale is provisional until all three teammates agree. */

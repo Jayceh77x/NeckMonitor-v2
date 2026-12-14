@@ -8,22 +8,10 @@ from tkinter import ttk
 
 from capture_sequence import Recorder, build_report
 from capture_pose import select_port
+from wear_plans import DURATION, PHASES
 
 
 BEIJING = timezone(timedelta(hours=8), "北京时间")
-PHASES = (
-    (0, "自然平视"),
-    (10, "轻微低头"),
-    (25, "第一次恢复平视"),
-    (40, "明显低头"),
-    (55, "第二次恢复平视"),
-    (70, "左右转头后回正"),
-    (90, "走几步再停稳"),
-    (110, "摘下装置并手持"),
-    (120, "放到桌上并放稳"),
-    (135, "重新戴回，平视"),
-)
-DURATION = 150
 
 
 class WearRepeat(Recorder):

@@ -266,6 +266,33 @@ static void wear_test(void)
     puts("PASS: wear/tilt/recovery, interval, deltas, manual sync, hysteresis, seam, dropout and end");
 }
 
+static void alternating_grades(void)
+{
+    feature_window_t w;
+    feature_snapshot_t s = flat_window(&w, 50000);
+    wear_tracker_t t;
+    wear_event_t e[2];
+    assert(wear_begin(&t, &w, &s, 1797178109, e));
+    int total = 0, changes = 0;
+    int64_t us = 5000000, first = 0;
+    // Alternate every 5.8 s for 30 transitions. The trailing median
+    // delays the first entry, so measure from the first bad candidate.
+    for (int i = 0; i < 31 * 116; ++i) {
+        int before = t.state;
+        unsigned n = advance(&t, &w, (i / 116) % 2 ? -43.5f : -23.5f, us += 50000, e);
+        if (!first && t.candidate) first = us;
+        if (before && before != t.state) ++changes;
+        for (unsigned j = 0; j < n; ++j) {
+            assert(e[j].data.bad_duration_s >= 0 && e[j].data.bad_duration_s <= 60);
+            total += e[j].data.bad_duration_s;
+        }
+    }
+    unsigned n = wear_end(&t, 1797178400, e);
+    for (unsigned j = 0; j < n; ++j) total += e[j].data.bad_duration_s;
+    assert(changes == 30 && first && total == (us - first) / 1000000);
+    puts("PASS: 30 bad grade changes preserve fractional seconds");
+}
+
 static void automatic_wear_cycle(void)
 {
     feature_window_t window;
@@ -386,6 +413,7 @@ int main(void)
     invalid_samples_and_timing();
     json_validation();
     wear_test();
+    alternating_grades();
     automatic_wear_cycle();
     removal_noise();
     desk_return();

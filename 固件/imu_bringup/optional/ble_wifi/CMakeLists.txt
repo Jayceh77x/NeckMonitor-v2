@@ -1,7 +1,7 @@
 idf_build_get_property(capture NECKMONITOR_CAPTURE)
 set(srcs "ble_wifi.c")
 if(capture)
-    list(APPEND srcs "capture.c")
+    list(APPEND srcs "capture.c" "capture_store.c")
 endif()
 idf_component_register(SRCS ${srcs}
                        INCLUDE_DIRS "."

@@ -7,12 +7,13 @@ import time
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from capture_wear_repeat import DURATION, PHASES
+from wear_plans import DURATION, PLANS
 from wireless_capture import (ROOT, clear_verified, connect, download, load_events,
-                              save_events, save_record, verified_copy)
+                              reset_torn, save_events, save_record, verified_copy)
 
 LABELS = {"empty": "可录制", "recording": "录制中", "saved": "已保存", "partial": "中断，待导出",
-          "erasing": "正在清理", "fault": "存储异常，请保留现场"}
+          "erasing": "正在清理", "fault": "存储异常，请保留现场",
+          "torn": "首个采样页未提交，零帧可导出"}
 
 
 class Guide:
@@ -36,10 +37,18 @@ class Guide:
         ttk.Label(line, text=f"{args.device_code}     佩戴方向 ").pack(side="left")
         self.orientation_entry = ttk.Entry(line, textvariable=self.orientation, width=48)
         self.orientation_entry.pack(side="left", padx=6)
-        self.source = tk.StringVar(value="旁人现场观察")
+        self.source = tk.StringVar(value="本人估计（约）")
         self.source_box = ttk.Combobox(line, textvariable=self.source, state="readonly", width=16,
                                       values=("旁人现场观察", "本人估计（约）"))
         self.source_box.pack(side="left")
+        plan_line = ttk.Frame(frame)
+        plan_line.pack(fill="x")
+        ttk.Label(plan_line, text="本轮动作  ").pack(side="left")
+        self.plan = tk.StringVar(value=args.plan)
+        self.plan_box = ttk.Combobox(plan_line, textvariable=self.plan, state="readonly",
+                                     values=list(PLANS), width=20)
+        self.plan_box.pack(side="left")
+        ttk.Label(plan_line, text="  每轮 150 秒。动作以舒适为限，未标记时只记录提示区间。").pack(side="left")
         self.status = tk.StringVar(value="填写设备佩戴位置、USB 口朝向和传感器面朝向，然后检查设备。")
         ttk.Label(frame, textvariable=self.status, wraplength=695, foreground="#175f72").pack(anchor="w", pady=10)
         actions = ttk.Frame(frame)
@@ -50,6 +59,7 @@ class Guide:
             button.pack(side="left", padx=(0, 7))
             self.buttons.append(button)
         ttk.Button(actions, text="打开本机文件夹", command=self.open_folder).pack(side="right")
+        self.recover_button = ttk.Button(frame, text="恢复零帧故障…", command=lambda: self.invoke("recover"))
         self.cue = tk.StringVar(value="等待开始")
         ttk.Label(frame, textvariable=self.cue, font=("Microsoft YaHei UI", 22, "bold")).pack(pady=(26, 6))
         self.clock = tk.StringVar(value="录制从倒计时结束时开始")
@@ -58,9 +68,11 @@ class Guide:
         self.bar.pack(fill="x", pady=12)
         marks = ttk.Frame(frame)
         marks.pack(pady=(6, 8))
-        self.target = tk.StringVar(value=PHASES[0][1])
-        ttk.Combobox(marks, textvariable=self.target, state="readonly",
-                     values=[name for _, name in PHASES], width=24).pack(side="left", padx=6)
+        self.target = tk.StringVar()
+        self.targets = ttk.Combobox(marks, textvariable=self.target, state="readonly", width=24)
+        self.targets.pack(side="left", padx=6)
+        self.plan_box.bind("<<ComboboxSelected>>", self.select_plan)
+        self.select_plan()
         for key, label in (("a", "开始动作"), ("b", "到位或放稳")):
             ttk.Button(marks, text=f"{label}（{key.upper()}）", command=lambda k=label: self.mark(k)).pack(side="left", padx=4)
             for char in (key, key.upper()):
@@ -69,6 +81,13 @@ class Guide:
         ttk.Label(frame, textvariable=self.mark_text).pack(pady=5)
         win.protocol("WM_DELETE_WINDOW", self.close)
         self.tick()
+
+    def select_plan(self, event=None):
+        self.plan_name = self.plan.get()
+        self.phases = PLANS[self.plan.get()]
+        self.targets.config(values=[name for _, name in self.phases])
+        self.target.set(self.phases[0][1])
+        self.cue.set("起始动作 · " + self.target.get())
 
     def open_folder(self):
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -90,6 +109,15 @@ class Guide:
             self.status.set("请先填写佩戴方向。")
             return
         rid = None
+        if action == "recover":
+            if not self.info or self.info.state != "torn" or self.info.count:
+                return
+            rid = self.info.rid
+            if not messagebox.askyesno("首个采样页写入中断", f"故障号 {rid}。没有已提交的有效帧。是否放弃未提交残片？",
+                                       default="no"):
+                return
+            if not messagebox.askyesno("最后确认", "清除该记录区后无法找回残片。确定继续吗？", default="no"):
+                return
         if action == "clear":
             if not self.info or not verified_copy(self.info):
                 self.status.set("请先取回记录。只有本机副本校验通过后才能清除。")
@@ -98,6 +126,7 @@ class Guide:
             if not messagebox.askyesno("清除板上记录", f"本机已保存 {rid}。确定清除板上这一份，准备下次采集吗？"):
                 return
         self.busy = True
+        self.recover_button.pack_forget()
         self.win.focus_set()
         self.status.set("正在连接并验证设备…")
         self.set_actions(False)
@@ -107,6 +136,7 @@ class Guide:
     def set_actions(self, enabled):
         self.orientation_entry.config(state="normal" if enabled else "disabled")
         self.source_box.config(state="readonly" if enabled else "disabled")
+        self.plan_box.config(state="readonly" if enabled else "disabled")
         for button in self.buttons:
             button.config(state="normal" if enabled else "disabled")
 
@@ -145,7 +175,8 @@ class Guide:
                     best = min(best, (after - before, (before + after) / 2 + (info.start_us - synced.now_us) / 1e6))
                 events = dict(rid=info.rid, start_us=info.start_us, wall_ms=info.wall_ms,
                               clock="电脑蓝牙命令时间估计", guided=True, orientation=orientation,
-                              source=source, code=self.args.device_code, marks=[], sync_rtt_s=round(best[0], 4))
+                              source=source, code=self.args.device_code, marks=[], sync_rtt_s=round(best[0], 4),
+                              plan=self.plan_name, phases=self.phases, cues=[])
                 save_events(events)
                 self.queue.put(("armed", (info, best[1], events)))
             elif action == "get":
@@ -158,6 +189,8 @@ class Guide:
                 self.queue.put(("done", (info, folder)))
             elif action == "clear":
                 self.queue.put(("status", await clear_verified(device, info, rid)))
+            elif action == "recover":
+                self.queue.put(("status", await reset_torn(device, info, "RESET-" + rid)))
             else:
                 self.queue.put(("status", info))
 
@@ -182,12 +215,14 @@ class Guide:
                 self.status.set(value)
             elif kind == "status":
                 self.info = value
+                if value.state == "torn":
+                    self.recover_button.pack(pady=5)
                 if value.state == "empty":
                     self.cue.set("等待开始")
                     self.bar["value"] = 0
                     self.clock.set("录制从倒计时结束时开始")
                     self.status.set("已校准，板上记录区为空。戴好装置后可开始录制。" if value.ready
-                                    else "记录区为空，请静置校准约 30 秒后再检查设备。")
+                                    else "记录区为空，未收到近期有效帧。先静置校准约 30 秒，若持续未就绪请检查传感器连接。")
                 else:
                     self.status.set(f"{LABELS[value.state]}   ·   {value.count} 帧   ·   记录号 {value.rid}")
             elif kind == "armed":
@@ -211,14 +246,16 @@ class Guide:
             if elapsed < 0:
                 self.cue.set(f"准备   {int(-elapsed)+1}")
             elif elapsed < DURATION:
-                index = max(i for i, (t, _) in enumerate(PHASES) if t <= elapsed)
+                index = max(i for i, (t, _) in enumerate(self.phases) if t <= elapsed)
                 if self.phase != index:
                     self.phase = index
-                    self.target.set(PHASES[index][1])
-                    self.cue.set(PHASES[index][1])
+                    self.target.set(self.phases[index][1])
+                    self.cue.set(self.phases[index][1])
+                    self.events["cues"].append((round(elapsed, 3), self.target.get()))
+                    save_events(self.events)
                     self.win.bell()
-                until = PHASES[index+1][0] if index+1 < len(PHASES) else DURATION
-                self.clock.set(f"{elapsed:.1f} / 150 秒   ·   本段剩余 {until - elapsed:.1f} 秒")
+                until, upcoming = self.phases[index+1] if index+1 < len(self.phases) else (DURATION, "结束")
+                self.clock.set(f"{elapsed:.1f} / 150 秒   ·   本段剩余 {until - elapsed:.1f} 秒   ·   下一步 {upcoming}")
             elif elapsed > DURATION + 1 and not self.busy:
                 self.start = None
                 self.cue.set("动作结束")

@@ -43,7 +43,8 @@ class Status:
         version, state, rid, n, crc, start, wall, now, ready, drops = raw.decode("ascii").split()
         if (version != "NM1" or not re.fullmatch("[0-9a-f]{8}", rid)
                 or not re.fullmatch("[0-9a-f]{8}", crc) or not 0 <= int(n) <= 4608
-                or state not in {"empty", "recording", "saved", "partial", "erasing", "fault"}):
+                or state not in {"empty", "recording", "saved", "partial", "erasing", "fault", "torn"}
+                or (state == "torn" and int(n) != 0)):
             raise ValueError("Unexpected recorder response")
         return cls(state, rid, int(n), crc, int(start), int(wall), int(now), ready == "1", int(drops))
 
@@ -113,7 +114,7 @@ class Device:
     async def start(self):
         before = await self.status()
         if before.state != "empty" or not before.ready:
-            raise RuntimeError("需要空闲记录区和已校准的传感器，请先查询状态。")
+            raise RuntimeError("需要空闲记录区和近期有效的已校准样本，请先查询状态。")
         return await self.status(struct.pack("<cq", b"R", time.time_ns() // 1_000_000))
 
 
@@ -223,7 +224,7 @@ def csv_line(row):
 def save_record(info, raw, orientation, code, events=None, root=ROOT):
     from bisect import bisect_left
     from capture_sequence import CSV_HEADER
-    from capture_wear_repeat import PHASES
+    from wear_plans import PHASES
     stamps = check_record(info, raw)
     if not stamps:
         raise ValueError("空记录")
@@ -261,8 +262,11 @@ def save_record(info, raw, orientation, code, events=None, root=ROOT):
         "数据来自板载 Flash，由蓝牙取回。采集日志为板端数据还原，未采集 USB 原始串口日志。",
     ]
     parts = ["时间以录制倒计时结束为 0 秒，CSV 行号包含首尾。", "计划提示区间（不能代替实际动作标记）"]
+    phases = events.get("phases", PHASES)
+    if events.get("plan"):
+        text.append("引导方案 " + events["plan"])
     if events.get("guided"):
-        for (sec, name), (end, _) in zip(PHASES, (*PHASES[1:], (150, ""))):
+        for (sec, name), (end, _) in zip(phases, (*phases[1:], (150, ""))):
             a, b = bisect_left(relative, sec), bisect_left(relative, end)
             span = f"CSV {a+2}–{b+1} 行" if a < b else "无样本"
             parts.append(f"{name}\t{sec}–{end} s\t{span}")
@@ -281,6 +285,16 @@ def save_record(info, raw, orientation, code, events=None, root=ROOT):
     (folder / "连续动作.csv").write_text(CSV_HEADER + "\n" + "\n".join(rows) + "\n", encoding="ascii")
     (folder / "采集说明.txt").write_text("\n".join(text) + "\n", encoding="utf-8")
     (folder / "动作时间表.txt").write_text("\n".join(parts) + "\n", encoding="utf-8")
+    if events.get("cues"):
+        import csv
+        cues = events["cues"]
+        with (folder / "提示区间.csv").open("w", encoding="utf-8-sig", newline="") as file:
+            writer = csv.writer(file)
+            writer.writerow(["引导方案", "提示动作", "显示秒", "结束秒_不含", "CSV首行", "CSV末行", "标注性质"])
+            for (sec, name), (end, _) in zip(cues, (*cues[1:], (150, ""))):
+                a, b = bisect_left(relative, sec), bisect_left(relative, end)
+                writer.writerow([events["plan"], name, sec, end, a+2 if a < b else "",
+                                 b+1 if a < b else "", "仅提示，待核实"])
     (folder / "无线采集.log").write_text("\n".join(text + ["--- 采样帧 ---", CSV_HEADER] + rows) + "\n", encoding="utf-8")
     manifest = dict(info.__dict__, sha256=hashlib.sha256(raw).hexdigest(), events=events)
     (folder / "verified.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -322,7 +336,21 @@ def verified_copy(info, root=ROOT):
 async def clear_verified(device, info, rid):
     if (info.state not in ("saved", "partial") or rid != info.rid or not verified_copy(info)):
         raise RuntimeError("未找到本机已校验的完整副本，或记录号不符。不会清除板上数据。")
-    status = await device.status(struct.pack("<cI", b"C", int(rid, 16)))
+    return await _erase(device, b"C", rid)
+
+
+async def reset_torn(device, info, confirmation):
+    """Never infer an uncommitted record from an old firmware's generic fault."""
+    if info.state != "torn" or info.count or confirmation != "RESET-" + info.rid:
+        raise RuntimeError("未确认零帧故障或确认码不符，已保留板上数据。")
+    current = await device.status()
+    if current.state != "torn" or current.count or current.rid != info.rid:
+        raise RuntimeError("记录状态已变化，请重新检查。")
+    return await _erase(device, b"F", info.rid)
+
+
+async def _erase(device, command, rid):
+    status = await device.status(struct.pack("<cI", command, int(rid, 16)))
     for _ in range(60):
         if status.state != "erasing":
             break
@@ -352,15 +380,22 @@ async def command_line(args):
                               events.get("code") or args.device_code, events))
         elif args.action == "clear":
             info = await clear_verified(device, info, args.rid)
+        elif args.action == "recover":
+            info = await reset_torn(device, info, args.confirm)
+        if info.state == "torn":
+            print(f"首个采样页未提交，无已校验帧。重置会永久清除残片。确认放弃后使用 recover --confirm RESET-{info.rid}")
         print(info)
 
 
 def main():
+    from wear_plans import PLANS
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["gui", "status", "link", "start", "get", "clear"], nargs="?", default="gui")
+    parser.add_argument("action", choices=["gui", "status", "link", "start", "get", "clear", "recover"], nargs="?", default="gui")
+    parser.add_argument("--confirm", help="RESET-<status token> for zero-frame torn records only")
     parser.add_argument("--name", default=os.getenv("NM_CAPTURE_NAME"), help="NM_REC_ followed by six uppercase hex digits")
     parser.add_argument("--device-code", default="neck-001")
     parser.add_argument("--orientation", default="")
+    parser.add_argument("--plan", choices=list(PLANS), default=next(iter(PLANS)))
     parser.add_argument("--rid", help="Only clear a verified copy matching this record ID")
     parser.add_argument("--batch", type=int, default=8, choices=range(1, 9))
     args = parser.parse_args()
