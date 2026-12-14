@@ -25,6 +25,29 @@ const daily = ref(null)
 const trend = ref(null)
 const advice = ref(null)
 const device = ref(null)
+const localAnalysis = import.meta.env.DEV && !props.isMock
+const analyzing = ref(false)
+const analysis = ref('')
+async function analyzeDaily() {
+  if (analyzing.value || !daily.value?.total_s || partialErrors.value.daily) return
+  const { date, total_s: total, bad_total_s, bad_s } = daily.value
+  analyzing.value = true
+  analysis.value = ''
+  try {
+    const response = await fetch('/manual-analysis', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ total, down: bad_total_s ?? bad_s }),
+      signal: AbortSignal.timeout(20000)
+    })
+    if (!response.headers.get('content-type')?.startsWith('text/plain')) throw new Error()
+    const text = await response.text()
+    analysis.value = response.ok ? `${date} · 监测 ${total} 秒｜${text}` : text
+  } catch {
+    analysis.value = '分析暂不可用，请稍后重试。'
+  } finally {
+    analyzing.value = false
+  }
+}
 
 const riskLabels = ['良好', '关注', '预警', '高风险']
 
@@ -248,7 +271,13 @@ onBeforeUnmount(() => { disposed = true; clearInterval(pollTimer) })
       <section class="card personal-card">
         <div class="card-head">
           <h3 class="card-title">当前建议</h3>
+          <button v-if="localAnalysis" class="btn-text" type="button"
+            :disabled="analyzing || !daily?.total_s || !!partialErrors.daily"
+            title="仅向 DeepSeek 发送日报监测时长、低头时长及占比" @click="analyzeDaily">
+            {{ analyzing ? '分析中…' : 'DeepSeek 分析与建议' }}
+          </button>
         </div>
+        <p v-if="analysis" role="status">{{ analysis }}</p>
         <AdviceCard v-if="advice" :advice="advice" :submit-fn="submitFeedback" />
         <div v-else-if="usesReadOnlyCloud">
           <a v-if="reviewUrl" :href="reviewUrl" target="_blank" rel="noopener noreferrer">查看已验证的 AI 建议</a>
