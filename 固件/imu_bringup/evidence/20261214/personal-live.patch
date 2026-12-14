@@ -1,0 +1,375 @@
+diff --git a/前端/11.5/src/api.js b/前端/11.5/src/api.js
+--- a/前端/11.5/src/api.js
++++ b/前端/11.5/src/api.js
+@@ -1,5 +1,6 @@
+ /** Explicit demo mode; API transport alone never proves hardware provenance. */
+-const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '')
++const API_BASE = import.meta.env.VITE_API_BASE === 'same-origin'
++  ? window.location.origin : (import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '')
+ const USE_MOCK = import.meta.env.VITE_DEMO_MODE === 'true'
+ const MOCK_BASE = '/mock'
+ const TIMEOUT_MS = 8000
+@@ -49,6 +50,7 @@
+   try {
+     const resp = await fetch(path, {
+       method,
++      cache: 'no-store',
+       headers: body ? { 'Content-Type': 'application/json' } : undefined,
+       body: body ? JSON.stringify(body) : undefined,
+       signal: controller.signal
+diff --git a/前端/11.5/src/components/PersonalView.vue b/前端/11.5/src/components/PersonalView.vue
+--- a/前端/11.5/src/components/PersonalView.vue
++++ b/前端/11.5/src/components/PersonalView.vue
+@@ -5,6 +5,8 @@
+ import TrendLineChart from './TrendLineChart.vue'
+ import AdviceCard from './AdviceCard.vue'
+ import DeviceStatusCard from './DeviceStatusCard.vue'
++import LivePosture from './LivePosture.vue'
++import { adviceOrigin } from '../utils/reading'
+
+ const loading = ref(true)
+ const refreshing = ref(false)
+@@ -93,46 +95,108 @@
+ const trendInfo = computed(() => daily.value?.total_s > 0 ? trendLabel[trend.value?.trend] ?? null : null)
+ const hasAnyData = computed(() => !!(daily.value || trend.value || advice.value || device.value))
+
+-async function loadAll() {
++let statusTimer
++let readingDevice = false
++let refreshQueued = false
++
++function recordResult(key, target, result) {
++  if (key in result.errors) {
++    partialErrors.value[key] = result.errors[key]
++  } else {
++    target.value = result.data[key]
++    updatedAt.value[key] = Date.now()
++    delete partialErrors.value[key]
++    error.value = ''
++  }
++}
++
++async function readDevice(notify = false) {
++  if (disposed || readingDevice) return
++  readingDevice = true
++  try {
++    const result = await settleAll({ device: api.getDeviceStatus() })
++    if (disposed) return
++    const previous = device.value?.latest_ts
++    const next = result.data.device
++    if (!result.errors.device && (!next || (!isMock && next.device_id && next.device_id !== DEVICE_ID))) {
++      result.errors.device = '设备标识不符或暂无数据'
++    }
++    now.value = Date.now()
++    recordResult('device', device, result)
++    if (notify && !result.errors.device && next.latest_ts && previous !== next.latest_ts) {
++      if (refreshing.value) refreshQueued = true
++      else loadAll(false)
++    }
++  } finally {
++    readingDevice = false
++  }
++}
++
++async function loadAll(manual = true) {
+   if (refreshing.value || disposed) return
+   refreshing.value = true
+   loading.value = !hasAnyData.value
+-  error.value = ''
+-
+-  const { data, errors } = await settleAll({
+-    daily: api.getDaily(),
+-    trend: api.getTrend(),
+-    advice: api.getAdvice(),
+-    device: api.getDeviceStatus()
+-  })
+-
++  const status = manual ? readDevice() : null
++  const tasks = { daily: api.getDaily(), trend: api.getTrend() }
++  // 建议按北京时间自然日生成。无数据转为首次有效监测时再核对一次。
++  const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)
++  const firstWear = !(daily.value?.total_s > 0)
++  if (manual || !advice.value || advice.value.issued_at?.slice(0, 10) !== today) {
++    tasks.advice = api.getAdvice()
++  }
++  const result = await settleAll(tasks)
++  if (!tasks.advice && firstWear && result.data.daily?.total_s > 0 && !disposed) {
++    const suggestion = await settleAll({ advice: api.getAdvice() })
++    Object.assign(result.data, suggestion.data)
++    Object.assign(result.errors, suggestion.errors)
++  }
++  if (disposed) return
++  for (const [key, target] of Object.entries({ daily, trend, advice })) {
++    if (key in result.data || key in result.errors) recordResult(key, target, result)
++  }
++  await status
+   if (disposed) return
+   now.value = Date.now()
+-  for (const [key, target] of Object.entries({ daily, trend, advice, device })) {
+-    if (key in data) {
+-      target.value = data[key]
+-      updatedAt.value[key] = now.value
+-    }
+-  }
+-  partialErrors.value = errors
+-
+-  // 四个全失败才算整页错误
+   if (!hasAnyData.value) {
+-    error.value = Object.values(errors)[0] || '数据加载失败'
++    error.value = Object.values(partialErrors.value)[0] || '数据加载失败'
+   }
+   loading.value = false
+   refreshing.value = false
++  if (refreshQueued) {
++    refreshQueued = false
++    loadAll(false)
++  }
+ }
+
+ function submitFeedback(adviceId, payload) {
+   return api.postAdviceFeedback(adviceId, payload)
+ }
+
++function visible() {
++  if (!document.hidden) {
++    now.value = Date.now()
++    readDevice(true)
++    loadAll(false)
++  }
++}
+ onMounted(() => {
+   loadAll()
+-  pollTimer = setInterval(() => { now.value = Date.now(); loadAll() }, 15000)
++  pollTimer = setInterval(() => { if (!document.hidden) loadAll(isMock) }, 15000)
++  if (!isMock) {
++    statusTimer = setInterval(() => {
++      if (document.hidden) return
++      now.value = Date.now()
++      readDevice(true)
++    }, 2000)
++    document.addEventListener('visibilitychange', visible)
++  }
+ })
+-onBeforeUnmount(() => { disposed = true; clearInterval(pollTimer) })
++onBeforeUnmount(() => {
++  disposed = true
++  clearInterval(pollTimer)
++  clearInterval(statusTimer)
++  if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', visible)
++})
+ </script>
+
+ <template>
+@@ -146,13 +210,15 @@
+         <span class="summary-state">{{ riskLabels.includes(dataState) ? '姿态风险 · ' : '' }}{{ dataState }}</span>
+       </div>
+
++      <LivePosture v-if="!isMock" :device="device" :id="DEVICE_ID" :now="now"
++        :failed="!!partialErrors.device" />
+       <dl class="summary-metrics">
+         <div>
+-          <dt>监测时长</dt>
++          <dt>今日监测时长</dt>
+           <dd class="num">{{ monitored.value }} <small>{{ monitored.unit }}</small></dd>
+         </div>
+         <div>
+-          <dt>低头时长</dt>
++          <dt>今日低头时长</dt>
+           <dd class="num head-down">{{ headDown.value }} <small>{{ headDown.unit }}</small></dd>
+         </div>
+         <div class="summary-ratio">
+@@ -178,8 +244,9 @@
+         <div><dt>{{ isMock ? '样例上报' : '最后上报' }}</dt><dd>{{ lastReport }}</dd></div>
+       </dl>
+       <p class="read-times">最近成功读取 · {{ updateTimes || '—' }}</p>
+-      <button class="btn-text summary-refresh" :disabled="refreshing" @click="loadAll">
+-        {{ refreshing ? '更新中…' : '立即刷新（每 15 秒自动更新）' }}
++      <p v-if="!isMock" class="read-times">每 2 秒查询姿态 · 每 15 秒更新日报</p>
++      <button class="btn-text summary-refresh" :disabled="refreshing" @click="loadAll()">
++        {{ refreshing ? '更新中…' : '立即刷新' }}
+       </button>
+       </div>
+     </section>
+@@ -240,9 +307,11 @@
+       <!-- 建议与设备 -->
+       <section class="card personal-card">
+         <div class="card-head">
+-          <h3 class="card-title">当前建议</h3>
+-        </div>
+-        <AdviceCard v-if="advice" :advice="advice" :submit-fn="submitFeedback" />
++          <h3 class="card-title">每日建议</h3>
++          <span v-if="advice && !isMock" class="card-sub" data-source>{{ adviceOrigin(advice.content) }}</span>
++        </div>
++        <p v-if="advice && !isMock" class="card-sub" data-issued>生成于 {{ advice.issued_at?.slice(0, 19).replace('T', ' ') || '未知时间' }} · 当天复用</p>
++        <AdviceCard v-if="advice" :key="advice.advice_id" :advice="advice" :submit-fn="submitFeedback" />
+         <div v-else-if="loading" class="sk sk-advice"></div>
+         <p v-else class="empty-hint">暂无建议</p>
+       </section>
+@@ -395,6 +464,7 @@
+     border-color: #d9dfe9;
+   }
+   .summary-head { grid-column: 1 / -1; }
++  .summary .live ~ .report-sync { grid-row: 3 / 5; }
+   .summary-metrics, .ratio-track { grid-column: 1; max-width: none; }
+   .summary-metrics dd { font-size: 48px; }
+   .summary-metrics .summary-ratio dd { font-size: 34px; }
+diff --git a/前端/11.5/src/components/LivePosture.vue b/前端/11.5/src/components/LivePosture.vue
+new file mode 100644
+--- /dev/null
++++ b/前端/11.5/src/components/LivePosture.vue
+@@ -0,0 +1,73 @@
++<script setup>
++import { computed } from 'vue'
++import { reading } from '../utils/reading'
++
++const props = defineProps({
++  device: Object, now: Number, failed: Boolean, id: String
++})
++const view = computed(() => reading(props.device, props.now, props.failed))
++</script>
++
++<template>
++  <div class="live" :class="view.tone" data-live :data-ts="device?.latest_ts ?? ''">
++    <div class="reading" role="status" aria-atomic="true">
++      <svg width="48" height="48" viewBox="0 0 56 56" fill="none" stroke="currentColor"
++        stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
++        <circle cx="28" cy="28" r="27" stroke="none" fill="currentColor" opacity=".09"/>
++        <path d="M13 44q1-5 8-7l2-4m6 3 2 3 6 2 2 3" />
++        <g :transform="'rotate(' + (!view.display ? 0 : view.tone === 'risk' ? 34 : view.tone === 'warn' ? 17 : 0) + ' 24 33)'">
++          <path d="M23 33c-1-4-7-7-6-14 1-6 6-9 12-8 7 1 8 6 8 10l3 5-3 1-1 5q0 2-3 2l-4-1v3"/>
++          <path d="M26 25q-3-4 0-5q2 0 2 2"/>
++        </g>
++      </svg>
++      <div>
++        <span class="caption">最近姿态</span>
++        <strong class="name" data-state>{{ view.state }}</strong>
++        <span class="caption">{{ view.hint }}</span>
++      </div>
++    </div>
++    <div class="datum">
++      <span class="caption">{{ view.durationLabel }}</span>
++      <strong class="num" data-duration>{{ view.duration }} <small>秒</small></strong>
++      <span class="caption">按设备上报累计</span>
++    </div>
++    <div class="datum">
++      <span class="caption">上报时间 · 北京</span>
++      <strong class="num clock">{{ view.clock }}</strong>
++      <span class="caption">{{ id }} · {{ device?.fw_ver ? 'v' + device.fw_ver : '固件未知' }}</span>
++    </div>
++  </div>
++</template>
++
++<style scoped>
++.live {
++  --ink: #4a5873;
++  --tint: #f2f5fa;
++  grid-column: 1 / -1;
++  display: grid;
++  grid-template-columns: 1.15fr 1fr 1fr;
++  align-items: center;
++  background: var(--tint);
++  border-radius: 12px;
++  margin: 16px 0 6px;
++  padding: 18px 20px;
++}
++.live.ok { --ink: #11664e; --tint: #edf8f3; }
++.live.warn { --ink: #8c510a; --tint: #fff6e8; }
++.live.risk { --ink: #a0303f; --tint: #fdf0ef; }
++.reading { display: flex; gap: 14px; align-items: center; color: var(--ink); }
++.datum { border-left: 1px solid #42506b26; padding-left: clamp(14px, 3vw, 36px); }
++.caption { color: #515970; display: block; font-size: 12px; }
++strong { display: block; font-size: clamp(19px, 2.3vw, 28px); font-weight: 600; line-height: 1.45; }
++.name { color: var(--ink); }
++small { font: 13px var(--font-sans); }
++.clock { font-size: clamp(15px, 1.9vw, 23px); line-height: 1.75; }
++@media (max-width: 720px) {
++  .live { padding: 14px; grid-template-columns: 1fr 1.2fr; row-gap: 16px; }
++  .reading { grid-column: 1 / -1; }
++  .reading + .datum { border: 0; padding: 0; }
++  .clock { font-size: 15px; }
++  .caption { font-size: 11px; }
++  .name { font-size: 23px; }
++}
++</style>
+diff --git a/前端/11.5/src/utils/reading.js b/前端/11.5/src/utils/reading.js
+new file mode 100644
+--- /dev/null
++++ b/前端/11.5/src/utils/reading.js
+@@ -0,0 +1,36 @@
++// Device operating state is event-driven. Never advance measured seconds in the browser.
++const labels = ['平视', '轻度低头', '重度低头', '已摘下', '左倾', '右倾']
++const tones = ['ok', 'warn', 'risk', 'idle', 'warn', 'warn']
++
++export function beijing(stamp) {
++  if (!Number.isFinite(stamp) || stamp <= 0) return ''
++  const date = new Date(stamp + 8 * 3600000)
++  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 19).replace('T', ' ')
++}
++
++export function reading(device, now, failed) {
++  const type = device?.latest_posture_class
++  const stamp = Number.isSafeInteger(device?.latest_ts) ? device.latest_ts * 1000 : 0
++  const dateTime = beijing(stamp)
++  const valid = dateTime && Number.isInteger(type) && labels[type]
++  const age = now - stamp
++  const old = age > 300000 || device?.online === false
++  const seconds = device?.session?.bad_duration_s
++  const display = Boolean(!failed && valid && age >= -5000 && !old)
++  const state = failed ? '读取中断' : !dateTime ? '等待上报'
++    : !valid || age < -5000 ? '数据待核对' : old ? '等待新上报' : labels[type]
++  const clock = dateTime && beijing(now).slice(0, 10) === dateTime.slice(0, 10)
++    ? dateTime.slice(-8) : dateTime.slice(5) || '—'
++  const hint = display ? (type === 3 ? '本次佩戴已结束' : '姿态变化时更新')
++    : valid ? '上次记录为' + labels[type] : '校准后戴好设备，保持平视'
++  return { state, hint, clock, display, tone: display ? tones[type] : 'idle',
++    duration: dateTime && Number.isSafeInteger(seconds) && seconds >= 0 ? seconds : '—',
++    durationLabel: !display || type === 3 ? '上次佩戴低头' : '本次佩戴低头' }
++}
++
++export function adviceOrigin(content) {
++  if (typeof content !== 'string') return ''
++  if (content.includes('DeepSeek 建议暂不可用')) return '规则建议 · 模型暂不可用'
++  if (/DeepSeek\s*建议[：:]\s*\S/.test(content)) return '含 DeepSeek 建议'
++  return '云端建议 · 未标注模型'
++}
+diff --git a/前端/11.5/tests/live.test.mjs b/前端/11.5/tests/live.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/前端/11.5/tests/live.test.mjs
+@@ -0,0 +1,36 @@
++import assert from 'node:assert/strict'
++import { test } from 'node:test'
++import { reading, beijing, adviceOrigin } from '../src/utils/reading.js'
++
++const now = Date.parse('2026-12-14T19:14:09+08:00')
++const d = { online: true, latest_ts: now / 1000, latest_posture_class: 0,
++            session: { bad_duration_s: 9 } }
++
++test('Beijing clock is independent of browser timezone and preserves calendar rollover', () => {
++  assert.equal(beijing(now), '2026-12-14 19:14:09')
++  assert.equal(reading(d, now + 86400000).clock, '12-14 19:14:09')
++  assert.equal(reading(d, now).clock, '19:14:09')
++})
++test('Classes and session seconds come only from an actual report', () => {
++  for (const [k,v] of ['平视','轻度低头','重度低头','已摘下','左倾','右倾'].entries()) {
++    const r = reading({...d, latest_posture_class:k}, now + 50000)
++    assert.equal(r.state, v)
++    assert.equal(r.duration, 9)
++  }
++  assert.equal(reading({...d,session:null},now).duration, '—')
++  assert.equal(reading({...d,session:{bad_duration_s:0}},now).duration, 0)
++  assert.equal(reading({...d,session:{bad_duration_s:-1}},now).duration, '—')
++})
++test('No first report, stale Redis, failed request and impossible readings stay distinct', () => {
++  assert.equal(reading(null,now).state,'等待上报')
++  assert.equal(reading(d,now+300001).state,'等待新上报')
++  assert.equal(reading({...d,online:false},now).display,false)
++  assert.equal(reading(d,now,true).state,'读取中断')
++  assert.equal(reading(d,now-30000).state,'数据待核对')
++  assert.equal(reading({...d,latest_posture_class:10},now).display,false)
++})
++test('Only explicit successful model content gets the model badge', () => {
++  assert.equal(adviceOrigin('今日不良姿态占比 27%'), '云端建议 · 未标注模型')
++  assert.equal(adviceOrigin('规则文字 DeepSeek 建议：文字'), '含 DeepSeek 建议')
++  assert.equal(adviceOrigin('本条为规则建议，DeepSeek 建议暂不可用。'), '规则建议 · 模型暂不可用')
++})

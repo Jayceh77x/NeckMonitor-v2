@@ -1,6 +1,7 @@
 """Offline checks for 20 Hz records, BLE interruptions and local clear guards."""
 import asyncio
 import csv
+import json
 from dataclasses import replace
 from pathlib import Path
 import struct
@@ -40,6 +41,20 @@ class FakeLink:
 
 
 class WirelessTests(unittest.TestCase):
+    def test_link_diagnostics(self):
+        info = dict(fw="0.4.0", wifi=1, time=1, mqtt=1, ready=1, phase="wearing",
+                    pitch=2450, pending=0, drops=0, acked=1, ts=1797178109,
+                    session_id="0123456789ab", delta=3, msg_id=101, **{"class": 1})
+        parsed = wc.link_status(json.dumps(info).encode())
+        self.assertIn("2026-12-14 00:08:29", wc.describe_link(parsed))
+        for bad in (dict(info, delta=61), dict(info, acked=0), dict(info, mqtt=-1), {}):
+            with self.assertRaises(ValueError):
+                wc.link_status(json.dumps(bad))
+        with self.assertRaises(ValueError):
+            wc.link_status(b"NM1 empty 00000000 0 00000000 0 0 1 1 0")
+        idle = dict(info, phase="idle", acked=0, msg_id=0, ts=0, session_id="")
+        self.assertIn("待机", wc.describe_link(wc.link_status(json.dumps(idle))))
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

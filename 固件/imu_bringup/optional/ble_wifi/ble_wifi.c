@@ -16,6 +16,12 @@
 #ifdef NM_CAPTURE
 #include "capture.h"
 static bool wake_button, record_button;
+static atomic_bool toggle_wear;
+
+bool ble_wifi_take_wear_toggle(void)
+{
+    return atomic_exchange(&toggle_wear, false);
+}
 #endif
 
 static const char *TAG = "ble_wifi";
@@ -203,7 +209,17 @@ bool ble_wifi_poll(int64_t now, bool *reconnect)
 #ifdef NM_CAPTURE
     if (!active && !first_session) {
         if (requested) requested = capture_allow_provision();
-        else capture_poll(wake_button, record_button);
+        else {
+            // A second short tap starts/ends wear mode without a USB console.
+            // Single tap, record hold and provisioning hold retain their roles.
+            static int64_t last_tap;
+            if (wake_button && last_tap && now - last_tap >= 200000 && now - last_tap <= 900000) {
+                atomic_store(&toggle_wear, true);
+                last_tap = 0;
+                wake_button = false;
+            } else if (wake_button) last_tap = now;
+            capture_poll(wake_button, record_button);
+        }
     }
     wake_button = record_button = false;
 #endif

@@ -31,7 +31,10 @@ static char client_id[96];
 static char signed_password[65];
 static int shadow_subscription_id = -1;
 static bool receiving_shadow;
-static int last_acked_id = -1;
+// A late shadow PUBACK must not overwrite the property PUBACK. Keep a
+// short history covering one report plus the three diagnostic queries.
+static struct { int id; iotda_result_t result; } receipts[8];
+static unsigned receipt_pos;
 static portMUX_TYPE ack_lock = portMUX_INITIALIZER_UNLOCKED;
 
 static void log_shadow(esp_mqtt_event_handle_t event)
@@ -126,7 +129,7 @@ static void mqtt_event(void *arg, esp_event_base_t base, int32_t id, void *data)
     // Avoid reconfiguring a live client from its event callback.
     if (id == MQTT_EVENT_CONNECTED) {
         xEventGroupSetBits(flags, ONLINE);
-        ESP_LOGI(TAG, "IOTDA CONNECTED: device=%s TLS verified; manual bench sync available", IOTDA_DEVICE_ID);
+        ESP_LOGI(TAG, "IOTDA CONNECTED: device=%s TLS verified; posture transport ready", IOTDA_DEVICE_ID);
         shadow_subscription_id = esp_mqtt_client_subscribe(client,
                 "$oc/devices/" IOTDA_DEVICE_ID "/sys/shadow/get/response/#", 1);
         if (shadow_subscription_id < 0) ESP_LOGW(TAG, "Shadow subscription could not be queued");
@@ -138,11 +141,14 @@ static void mqtt_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         } else {
             ESP_LOGW(TAG, "Shadow subscription not confirmed msg_id=%d", event->msg_id);
         }
-    } else if (id == MQTT_EVENT_PUBLISHED) {
+    } else if (id == MQTT_EVENT_PUBLISHED || id == MQTT_EVENT_DELETED) {
         portENTER_CRITICAL(&ack_lock);
-        last_acked_id = event->msg_id;
+        unsigned slot = receipt_pos++ % 8;
+        receipts[slot].id = event->msg_id;
+        receipts[slot].result = id == MQTT_EVENT_PUBLISHED ? IOTDA_ACKED : IOTDA_EXPIRED;
         portEXIT_CRITICAL(&ack_lock);
-        ESP_LOGI(TAG, "PUBACK msg_id=%d", event->msg_id);
+        if (id == MQTT_EVENT_PUBLISHED) ESP_LOGI(TAG, "PUBACK msg_id=%d", event->msg_id);
+        else ESP_LOGW(TAG, "MQTT expired msg_id=%d", event->msg_id);
     } else if (id == MQTT_EVENT_DATA) {
         log_shadow(event);
     } else if (id == MQTT_EVENT_DISCONNECTED) {
@@ -188,7 +194,7 @@ esp_err_t iotda_start(void)
         client = NULL;
         return err;
     }
-    ESP_LOGI(TAG, "MQTTS started: CA bundle and hostname validation enabled; no automatic reports");
+    ESP_LOGI(TAG, "MQTTS started: CA bundle and hostname validation enabled");
     return ESP_OK;
 #endif
 }
@@ -197,6 +203,12 @@ int iotda_enqueue_properties(const char *json, size_t length)
 {
 #if IOTDA_CONFIGURED
     if (!iotda_is_connected() || !json || length == 0 || length >= 1024) return -1;
+    // Drop old receipts BEFORE enqueueing, including when a message ID is reused.
+    // A very fast broker can acknowledge before enqueue returns.
+    portENTER_CRITICAL(&ack_lock);
+    memset(receipts, 0, sizeof(receipts));
+    receipt_pos = 0;
+    portEXIT_CRITICAL(&ack_lock);
     return esp_mqtt_client_enqueue(client,
             "$oc/devices/" IOTDA_DEVICE_ID "/sys/properties/report",
             json, (int)length, 1, 0, true);
@@ -207,17 +219,24 @@ int iotda_enqueue_properties(const char *json, size_t length)
 #endif
 }
 
-bool iotda_properties_acked(int message_id)
+iotda_result_t iotda_delivery(int message_id, bool check_outbox)
 {
+    iotda_result_t result = IOTDA_PENDING;
 #if IOTDA_CONFIGURED
+    // Existing SDK configs may omit MQTT_EVENT_DELETED. Only retry after
+    // the SDK releases the message, never in parallel with its QoS1 retry.
+    bool empty = check_outbox && client && esp_mqtt_client_get_outbox_size(client) == 0;
     portENTER_CRITICAL(&ack_lock);
-    bool acked = message_id > 0 && last_acked_id == message_id;
+    for (unsigned i = 0; i < 8; ++i) {
+        if (message_id > 0 && receipts[i].id == message_id) {
+            result = receipts[i].result;
+            break;
+        }
+    }
     portEXIT_CRITICAL(&ack_lock);
-    return acked;
-#else
-    (void)message_id;
-    return false;
+    if (empty && result == IOTDA_PENDING) result = IOTDA_EXPIRED;
 #endif
+    return result;
 }
 
 int iotda_request_shadow(const char *request_id)

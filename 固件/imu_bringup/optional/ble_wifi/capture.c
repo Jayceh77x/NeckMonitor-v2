@@ -222,7 +222,21 @@ static bool read_rows(uint8_t *dst, uint32_t first, unsigned count)
     return true;
 }
 
-// Encrypted endpoint, little endian: S, R+Unix_ms, D+id+first+count, C+id.
+// Authenticated status reads never start recording, alter Wi-Fi or publish.
+static char link_status[384] = "{}";
+static size_t link_length = 2;
+_Static_assert(sizeof(link_status) <= 8 * sizeof(capture_sample_t), "status must fit BLE reply");
+
+void capture_set_link_status(const char *status, size_t length)
+{
+    if (!lock || length > sizeof(link_status) || !length || !status) return;
+    if (xSemaphoreTake(lock, 0) != pdTRUE) return;
+    memcpy(link_status, status, length);
+    link_length = length;
+    xSemaphoreGive(lock);
+}
+
+// Encrypted endpoint, little endian: S, T (link), R+Unix_ms, D+id+first+count, C+id.
 static esp_err_t command(uint32_t session, const uint8_t *in, ssize_t len,
                          uint8_t **out, ssize_t *size, void *ctx)
 {
@@ -234,7 +248,10 @@ static esp_err_t command(uint32_t session, const uint8_t *in, ssize_t len,
     xSemaphoreTake(lock, portMAX_DELAY);
     uint32_t wanted = 0;
     if (len >= 5) memcpy(&wanted, in + 1, 4);
-    if (len == 9 && in[0] == 'R') {
+    if (len == 1 && in[0] == 'T') {
+        memcpy(buf, link_status, link_length);
+        *size = link_length;
+    } else if (len == 9 && in[0] == 'R') {
         int64_t unix_ms;
         memcpy(&unix_ms, in + 1, 8);
         if (unix_ms > INT64_C(1700000000000) && unix_ms < INT64_C(4102444800000)) begin(unix_ms);

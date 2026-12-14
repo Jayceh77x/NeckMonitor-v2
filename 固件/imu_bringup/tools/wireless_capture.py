@@ -48,6 +48,42 @@ class Status:
         return cls(state, rid, int(n), crc, int(start), int(wall), int(now), ready == "1", int(drops))
 
 
+def link_status(raw):
+    """Validate a read-only authenticated telemetry response, independent of NM1."""
+    try:
+        info = json.loads(raw)
+    except ValueError:
+        raise ValueError("设备未返回上报状态，请检查是否已烧录 0.4.0 或后续版本。") from None
+    bounds = {"wifi": 1, "time": 1, "mqtt": 1, "ready": 1, "pending": 200,
+              "drops": 2**32-1, "acked": 2**32-1, "ts": 2**31-1, "class": 3,
+              "delta": 60, "msg_id": 65535}
+    if (not isinstance(info, dict)
+            or set(info) != set(bounds) | {"fw", "phase", "session_id", "pitch"}
+            or any(type(info[k]) is not int or not 0 <= info[k] <= limit for k, limit in bounds.items())
+            or type(info["pitch"]) is not int or abs(info["pitch"]) > 18000
+            or info["phase"] not in ("idle", "reference", "wearing", "ending")
+            or not isinstance(info["fw"], str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", info["fw"])
+            or not isinstance(info["session_id"], str)
+            or (info["acked"] and not (info["ts"] and info["msg_id"] and
+                                        re.fullmatch(r"[0-9a-f]{12}", info["session_id"])))
+            or (not info["acked"] and (info["session_id"] or info["ts"] or info["msg_id"]))):
+        raise ValueError("设备上报状态格式有误")
+    return info
+
+
+def describe_link(info):
+    phase = {"idle": "待机", "reference": "请平视，等待参考和校时",
+             "wearing": "佩戴中", "ending": "正在结束"}[info["phase"]]
+    flags = "  ".join(name + ("正常" if info[key] else "未就绪") for key, name in
+                      (("wifi", "Wi-Fi "), ("time", "校时"), ("mqtt", "MQTT "), ("ready", "采样窗")))
+    result = f'固件 {info["fw"]}  {phase}\n{flags}\n已确认 {info["acked"]} 条，待确认 {info["pending"]} 条，丢弃 {info["drops"]} 条'
+    if info["acked"]:
+        when = datetime.fromtimestamp(info["ts"], BEIJING).strftime("%Y-%m-%d %H:%M:%S")
+        result += (f'\n最近 MQTT 确认对应的事件为北京时间 {when}，会话 {info["session_id"]}'
+                   f'，类别 {info["class"]}，新增 {info["delta"]} 秒，消息号 {info["msg_id"]}')
+    return result
+
+
 class Device:
     def __init__(self, client, security):
         self.client = client
@@ -208,7 +244,7 @@ def save_record(info, raw, orientation, code, events=None, root=ROOT):
         raise ValueError("动作标记属于另一份录制")
     first = datetime.fromtimestamp((info.wall_ms + relative[0] * 1000) / 1000, BEIJING).isoformat(timespec="milliseconds") if info.wall_ms else "未知"
     text = [
-        f"设备代号 {code}    固件 0.2.0-bench / NM1    记录 {info.rid}",
+        f"设备代号 {code}    录制格式 NM1（不含固件版本，请另记）    记录 {info.rid}",
         f"佩戴方向或测试方式 {orientation or '未填写，需补记'}",
         f"录制起点（北京时间，约） {start}    首帧（约） {first}",
         f"时钟来源 {events.get('clock', '设备系统时钟或启动端提供，来源待核对')}",
@@ -221,7 +257,7 @@ def save_record(info, raw, orientation, code, events=None, root=ROOT):
         "加速度原始计数 × 0.000061 g，角速度原始计数 × 0.00875 °/s。",
         "pitch/roll 单位 °，rel 为相对静止校准参考的角度。angle_valid=0 时角度不可用。",
         "校正后三轴角速度单位 °/s，acc_norm_g 单位 g。三个标志位为 0 或 1。",
-        "posture_class=3、bad_duration_s=0 为联调固定值，battery=255 表示未测量。",
+        "NM1 不含云端分类和时长。请以同次 IoTDA 上报为准，battery=255 表示未测量。",
         "数据来自板载 Flash，由蓝牙取回。采集日志为板端数据还原，未采集 USB 原始串口日志。",
     ]
     parts = ["时间以录制倒计时结束为 0 秒，CSV 行号包含首尾。", "计划提示区间（不能代替实际动作标记）"]
@@ -299,6 +335,9 @@ async def clear_verified(device, info, rid):
 
 async def command_line(args):
     async with connect(args.name) as device:
+        if args.action == "link":
+            print(describe_link(link_status(await device.request(b"T"))))
+            return
         info = await device.status()
         if args.action == "start":
             info = await device.start()
@@ -318,7 +357,7 @@ async def command_line(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["gui", "status", "start", "get", "clear"], nargs="?", default="gui")
+    parser.add_argument("action", choices=["gui", "status", "link", "start", "get", "clear"], nargs="?", default="gui")
     parser.add_argument("--name", default=os.getenv("NM_CAPTURE_NAME"), help="NM_REC_ followed by six uppercase hex digits")
     parser.add_argument("--device-code", default="neck-001")
     parser.add_argument("--orientation", default="")
