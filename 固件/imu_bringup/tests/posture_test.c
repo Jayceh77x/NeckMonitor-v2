@@ -70,6 +70,37 @@ static void synthetic_tests(void)
     puts("PASS: stationary bias, axis signs, acceleration rejection, missing data, motion restart");
 }
 
+static void desk_vibration(void)
+{
+    posture_t s;
+    posture_init(&s);
+    for (int i = 0; i <= 600; ++i) {
+        // A brief, symmetric mechanical disturbance every second. The
+        // board's average orientation and gyro bias do not actually change.
+        float impulse = i % 20 == 6 ? 1 : i % 20 == 7 ? -1 : 0;
+        const float g[] = {bias[0] + 1.5f*impulse, bias[1], bias[2]};
+        const float a[] = {0, 0.02f*impulse, 1};
+        posture_update(&s, a, g, i * INT64_C(50000));
+        if (i < 600) assert(!s.calibrated);
+    }
+    assert(s.calibrated && fabsf(s.gyro_bias[0] - bias[0]) < 0.001f);
+    assert(fabsf(s.zero_roll_deg) < 0.001f);
+
+    // Neither sustained oscillation nor a shift of the gravity vector is
+    // stationary, even if the gyro average stays at its original bias.
+    for (int test = 0; test < 2; ++test) {
+        posture_init(&s);
+        for (int i = 0; i <= 650; ++i) {
+            float impulse = (i % 2) ? 1 : -1;
+            const float g[] = {bias[0] + (test ? 0 : impulse), bias[1], bias[2]};
+            const float a[] = {0, test && i > 480 ? 0.024f : 0, 1};
+            posture_update(&s, a, g, i * INT64_C(50000));
+        }
+        assert(!s.calibrated);
+    }
+    puts("PASS: intermittent desk noise tolerated, persistent motion and slow drift rejected");
+}
+
 static void replay(const char *path, bool prewarm)
 {
     FILE *f = fopen(path, "r");
@@ -116,7 +147,9 @@ static void replay(const char *path, bool prewarm)
     }
     fclose(f);
     assert(count == 5733 && valid_count > 1000);
-    if (!prewarm) assert(calibrated_at > 180 && calibrated_at < 230);
+    // First stable interval in the 5733-row bench log is about 60..99 s.
+    // A previous detector discarded those samples due to isolated spikes.
+    if (!prewarm) assert(calibrated_at > 89 && calibrated_at < 94);
     if (prewarm) assert(min_pitch < -20 && max_pitch > 20 && min_roll < -30 && max_roll > 30);
     assert(fabsf(s.pitch_rel_deg) < 1 && fabsf(s.roll_rel_deg) < 1);
     printf("PASS: replay (precalibrated=%d) %d rows, calibrated at %.2fs, valid=%d, pitch=[%.2f,%.2f], roll=[%.2f,%.2f], final=[%.3f,%.3f]\n",
@@ -127,6 +160,7 @@ static void replay(const char *path, bool prewarm)
 int main(int argc, char **argv)
 {
     synthetic_tests();
+    desk_vibration();
     if (argc == 2) { replay(argv[1], false); replay(argv[1], true); }
     return 0;
 }

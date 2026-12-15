@@ -15,6 +15,7 @@ typedef struct {
     int64_t last_us;
     double acc_mean[3], gyro_mean[3];
     double acc_m2[3], gyro_m2[3];
+    double block_acc[3], block_gyro[3];
     float gyro_bias[3];
     float gravity[3];
     float pitch_deg, roll_deg;

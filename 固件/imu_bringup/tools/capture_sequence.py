@@ -51,8 +51,8 @@ def build_report(times, stages, faults, firmware_banner, completed, angle_rows):
         "gx_dps / gy_dps / gz_dps：扣除静态零偏的角速度，单位 °/s。",
         "acc_norm_g：加速度模长，单位 g。calibrated、angle_valid、acc_usable 为 0/1 标志。",
         "",
-        "0.2.0-bench 源码中：posture_class=3 为联调固定值，bad_duration_s=0 为联调固定值，"
-        "battery=255 表示未测量。以上三项均不能作本段实测或人工标签。",
+        "0.2.0-bench 的类别和秒数固定。从 0.3.0-wear 起，进入佩戴会话后由设备计算，"
+        "以同次上报为准。battery=255 表示未测量。请勿将算法输出当成人工标签。",
     ])
     if firmware_banner:
         lines.append(f"本机串口启动信息：{firmware_banner}")
@@ -175,7 +175,7 @@ class Recorder:
                 pass
 
     def read_line(self, line):
-        if "fw=0.2.0-bench" in line:
+        if "fw=" in line and "session=" in line:
             self.firmware_banner = line.split("fw=", 1)[1]
         if line.startswith("uptime_us,") and line != CSV_HEADER:
             self.faults.append("接收到未知 CSV 表头")

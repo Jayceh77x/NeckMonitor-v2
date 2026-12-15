@@ -6,6 +6,7 @@
 #define RAD_TO_DEG 57.29577951308232f
 #define DEG_TO_RAD 0.017453292519943295f
 #define MAX_GAP_US 150000
+#define CAL_BLOCK 20u  // One second at the nominal sample rate.
 
 static float norm(const float v[3])
 {
@@ -28,6 +29,8 @@ static void clear_window(posture_t *s)
     memset(s->gyro_mean, 0, sizeof(s->gyro_mean));
     memset(s->acc_m2, 0, sizeof(s->acc_m2));
     memset(s->gyro_m2, 0, sizeof(s->gyro_m2));
+    memset(s->block_acc, 0, sizeof(s->block_acc));
+    memset(s->block_gyro, 0, sizeof(s->block_gyro));
 }
 
 void posture_init(posture_t *s)
@@ -69,12 +72,20 @@ bool posture_update(posture_t *s, const float acc[3], const float gyro[3], int64
             s->gyro_mean[i] += dg / s->samples;
             s->acc_m2[i] += da * (acc[i] - s->acc_mean[i]);
             s->gyro_m2[i] += dg * (gyro[i] - s->gyro_mean[i]);
-            // Check both instantaneous excursions and variance over the whole window.
-            // A truly stationary fixture is still required (constant yaw can evade this).
-            stationary = stationary && fabs(acc[i] - s->acc_mean[i]) < 0.025
-                         && fabs(gyro[i] - s->gyro_mean[i]) < 0.8
-                         && s->acc_m2[i] / s->samples < 0.0001
-                         && s->gyro_m2[i] / s->samples < 0.0225;
+            // Desk vibration can produce isolated gyro spikes in an otherwise
+            // fixed board. Reject handling immediately, then bound both noise
+            // and drift of the one-second means over the full 30 s reference.
+            stationary = stationary && fabs(acc[i] - s->acc_mean[i]) < 0.06
+                         && fabs(gyro[i] - s->gyro_mean[i]) < 5.0;
+            s->block_acc[i] += acc[i];
+            s->block_gyro[i] += gyro[i];
+            if (s->samples % CAL_BLOCK == 0) {
+                stationary = stationary && fabs(s->block_acc[i]/CAL_BLOCK - s->acc_mean[i]) < 0.014
+                             && fabs(s->block_gyro[i]/CAL_BLOCK - s->gyro_mean[i]) < 0.8
+                             && s->acc_m2[i] / s->samples < 0.0001
+                             && s->gyro_m2[i] / s->samples < 0.36;
+                s->block_acc[i] = s->block_gyro[i] = 0;
+            }
         }
         if (!stationary) {
             clear_window(s);

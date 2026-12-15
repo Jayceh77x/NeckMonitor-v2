@@ -11,6 +11,7 @@
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_netif_sntp.h"
+#include "esp_sntp.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
@@ -89,6 +90,8 @@ static void network_task(void *arg)
     bool mqtt_started = false;
     unsigned retry_seconds = 1;
     int64_t retry_at = 0, hint_at = 0, mqtt_retry_at = 0;
+    int64_t next_sync_try = 0;
+    unsigned sync_attempt = 0;
     for (;;) {
         int64_t now = esp_timer_get_time();
 #if NETWORK_BLE_CONFIGURED
@@ -105,12 +108,19 @@ static void network_task(void *arg)
             retry_seconds = 1;
             retry_at = 0;
             EventBits_t request = xEventGroupWaitBits(state, SNTP_REQUEST, pdTRUE, pdFALSE, 0);
-            if (request & SNTP_REQUEST) {
+            if (request & SNTP_REQUEST) sync_attempt = 0;
+            if ((request & SNTP_REQUEST) ||
+                (!network_get_unix_time(NULL) && now >= next_sync_try)) {
+                // Avoid long initial backoff on a hotspot that lost the first
+                // DNS/UDP exchanges. Respect a project-specific NTP server.
+                bool fallback = (sync_attempt++ % 2) && !strcmp(NETWORK_NTP_SERVER, "ntp.aliyun.com");
+                esp_sntp_setservername(0, fallback ? "ntp1.aliyun.com" : NETWORK_NTP_SERVER);
+                next_sync_try = now + INT64_C(30000000);
                 esp_err_t err = esp_netif_sntp_start();
-                if (err == ESP_OK) ESP_LOGI(TAG, "SNTP started; waiting for genuine network time");
+                if (err == ESP_OK) ESP_LOGI(TAG, "SNTP started; attempt=%u fallback=%d", sync_attempt, fallback);
                 else {
                     ESP_LOGW(TAG, "SNTP start failed: %s", esp_err_to_name(err));
-                    xEventGroupSetBits(state, SNTP_REQUEST);
+                    next_sync_try = now + INT64_C(5000000);
                 }
             }
             if (!mqtt_started && network_get_unix_time(NULL) && now >= mqtt_retry_at) {
@@ -140,7 +150,12 @@ static void network_task(void *arg)
             ESP_LOGI(TAG, "STATUS wifi=%d ts_valid=%d mqtt=%d", network_is_connected(),
                      network_get_unix_time(&unix_s), iotda_is_connected());
         }
+#ifdef NM_CAPTURE
+        // Distinguish a tap (wake the recorder) from hold-to-record and Wi-Fi setup.
+        vTaskDelay(pdMS_TO_TICKS(100));
+#else
         vTaskDelay(pdMS_TO_TICKS(500));
+#endif
     }
 }
 #endif
