@@ -1,7 +1,7 @@
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import { createApi, BAD_RATIO_THRESHOLDS, LOCAL_AI, LOCAL_AI_SOURCE_LABEL } from '../api'
-import { formatDuration, formatDateCN } from '../utils/format'
+import { formatDuration, formatDateCN, formatOnlineStatus, isComparableSample } from '../utils/format'
 
 /**
  * 群体视图 —— 当日各设备不良占比排行
@@ -26,9 +26,23 @@ const api = createApi(props.isMock)
 const loading = ref(true)
 const error = ref('')
 const overview = ref(null)
+let pollTimer
 
-const items = computed(() => overview.value?.items ?? [])
+const sourceItems = computed(() => overview.value?.items ?? [])
+const items = computed(() => {
+  const comparable = []
+  const incomparable = []
+  for (const item of sourceItems.value) {
+    ;(isComparableSample(item) ? comparable : incomparable).push(item)
+  }
+  // 保持可比项的接口相对顺序，只重排异常项并重新生成连续的展示名次。
+  return [
+    ...comparable.map((item, index) => ({ ...item, displayRank: index + 1 })),
+    ...incomparable.map(item => ({ ...item, displayRank: null }))
+  ]
+})
 const hasData = computed(() => items.value.length > 0)
+const hasIncomparable = computed(() => items.value.some(item => !isComparableSample(item)))
 
 /**
  * 副标题用 computed 拼，不用模板里的 <template v-if>。
@@ -39,6 +53,7 @@ const viewSub = computed(() => {
   if (overview.value?.date) parts.push(formatDateCN(overview.value.date))
   parts.push('按当日不良占比降序')
   if (hasData.value) parts.push(`共 ${items.value.length} 台设备`)
+  if (hasIncomparable.value) parts.push('异常分母不参与排名')
   return parts.join(' · ')
 })
 
@@ -55,18 +70,40 @@ async function load() {
   }
 }
 
-onMounted(load)
+function loadWhenVisible() {
+  if (globalThis.document?.visibilityState !== 'hidden') load()
+}
 
-/** 0.63 → "63.0%" */
-function ratioText(r) {
+function handleVisibilityChange() {
+  if (globalThis.document?.visibilityState !== 'hidden') loadWhenVisible()
+}
+
+onMounted(() => {
+  globalThis.document?.addEventListener?.('visibilitychange', handleVisibilityChange)
+  loadWhenVisible()
+  pollTimer = setInterval(loadWhenVisible, 15000)
+})
+onBeforeUnmount(() => {
+  clearInterval(pollTimer)
+  globalThis.document?.removeEventListener?.('visibilitychange', handleVisibilityChange)
+})
+
+/** 0.63 → "63.0%"；异常分母不得显示为超 100% 或安全比例。 */
+function ratioText(r, sample) {
+  if (!isComparableSample(sample)) return '数据不可比'
   if (typeof r !== 'number' || Number.isNaN(r)) return '—'
   return `${(r * 100).toFixed(1)}%`
 }
 
-/** 条形填充宽度，钳到 0–100% */
-function barWidth(r) {
+/** 条形填充宽度，钳到 0–100%；不可比样本不生成比例条。 */
+function barWidth(r, sample) {
+  if (!isComparableSample(sample)) return '0%'
   if (typeof r !== 'number' || Number.isNaN(r)) return '0%'
   return `${Math.min(1, Math.max(0, r)) * 100}%`
+}
+
+function rankText(sample) {
+  return isComparableSample(sample) ? String(sample.displayRank).padStart(2, '0') : '—'
 }
 
 /**
@@ -111,24 +148,28 @@ function pitchText(v) {
 
       <ol v-else class="rows">
         <li v-for="(it, i) in items" :key="it.device_id" class="row">
-          <span class="row-rank num">{{ String(it.rank).padStart(2, '0') }}</span>
+          <span class="row-rank num">{{ rankText(it) }}</span>
 
           <div class="row-body">
             <div class="row-head">
               <span
                 class="status-dot"
-                :class="it.online ? 'on' : 'off'"
-                :aria-label="it.online ? '在线' : '离线'"
+                :class="it.online === true ? 'on' : 'off'"
+                :aria-label="formatOnlineStatus(it.online)"
               ></span>
               <span class="row-id">{{ it.device_id }}</span>
-              <span class="row-ratio num" :class="{ worst: i === 0 }">{{ ratioText(it.bad_ratio) }}</span>
+              <span class="card-note">{{ formatOnlineStatus(it.online) }}</span>
+              <span
+                class="row-ratio num"
+                :class="{ worst: i === 0 && isComparableSample(it) }"
+              >{{ ratioText(it.bad_ratio, it) }}</span>
             </div>
 
             <div class="bar-track">
               <div
                 class="bar-fill"
-                :class="{ worst: i === 0 }"
-                :style="{ width: barWidth(it.bad_ratio) }"
+                :class="{ worst: i === 0 && isComparableSample(it) }"
+                :style="{ width: barWidth(it.bad_ratio, it) }"
               ></div>
               <!-- 分级阈值刻度线：来自契约 §3.2 的 0.15 / 0.30 / 0.50 -->
               <span
@@ -142,6 +183,9 @@ function pitchText(v) {
             <p class="row-foot">
               低头 {{ formatDuration(it.bad_s) }} · 监测 {{ formatDuration(it.total_s) }} ·
               俯仰 {{ pitchText(it.avg_pitch) }}
+            </p>
+            <p v-if="!isComparableSample(it)" class="row-foot">
+              异常分母 · 不参与占比排名，原始不良增量保留。
             </p>
           </div>
         </li>

@@ -68,7 +68,8 @@ print(json.dumps({
     "template": str(dest), "sha256": target,
     "backup": str(backup) if backup else None,
     "status": "already_current" if old == target else "released",
-    "public_http": 404, "public_auth_challenge": False, "loopback_auth": 401,
+    "loopback_host_simulation": {"http": 404, "auth_challenge": False},
+    "public": "not_tested", "loopback_auth": 401,
     "swagger": 200, "restart": False,
 }))
 try:

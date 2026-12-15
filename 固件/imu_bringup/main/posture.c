@@ -1,6 +1,7 @@
 #include "posture.h"
 
 #include <math.h>
+
 #include <string.h>
 
 #define RAD_TO_DEG 57.29577951308232f
@@ -35,6 +36,7 @@ static void clear_window(posture_t *s)
 
 void posture_init(posture_t *s)
 {
+
     memset(s, 0, sizeof(*s));
     s->last_us = -1;
     s->pitch_deg = s->roll_deg = NAN;

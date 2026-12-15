@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { formatRelative, isToday, formatClock, formatDateCN } from '../utils/format'
+import { formatRelative, isToday, formatClock, formatDateCN, formatOnlineStatus } from '../utils/format'
 
 /**
  * 设备状态小卡 —— 在线状态 / 电量 / 固件版本
@@ -72,10 +72,10 @@ const relativeHint = computed(() => {
     <div class="device-row">
       <span
         class="dot"
-        :class="!statusText && device.online ? 'on' : 'off'"
+        :class="!statusText && device.online === true ? 'on' : 'off'"
         aria-hidden="true"
       ></span>
-      <span class="device-status">{{ statusText || (device.online ? '在线' : '离线') }}</span>
+      <span class="device-status">{{ statusText || formatOnlineStatus(device.online) }}</span>
       <span class="device-id num" :title="device.device_id">{{ device.device_id }}</span>
     </div>
 
@@ -105,7 +105,7 @@ const relativeHint = computed(() => {
       </div>
 
       <div class="metric">
-        <span class="metric-label">最后上报</span>
+        <span class="metric-label">接收时间（UTC+8）</span>
         <span class="metric-value num time">{{ lastSeenText }}</span>
         <span v-if="relativeHint && !statusText" class="metric-hint">{{ relativeHint }}</span>
       </div>

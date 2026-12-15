@@ -186,6 +186,90 @@ class TestLocalAI(unittest.TestCase):
         self.service.tick(self.now)
         self.assertEqual(self.service.reports(DEMO_DEVICE, self.now), [])
 
+    def test_window_summary_keeps_adjacent_context(self):
+        rows = [
+            dict(self.rows[0], ts=self.lo + offset, posture_class=0, bad_duration_s=0)
+            for offset in (0, 60, 120, 180)
+        ]
+        report = self.service.analyze(
+            DEMO_DEVICE, "session", self.lo + 30, self.lo + 150, self.now, rows=rows,
+        )
+        self.assertEqual(report["summary"]["wear_s"], 120)
+        self.assertEqual(report["summary"]["event_count"], 2)
+
+    def test_report_identity_refreshes_boundary_metrics_and_mode(self):
+        rows = [
+            dict(self.rows[0], ts=self.lo + offset, posture_class=0, bad_duration_s=0)
+            for offset in (-30, 30, 90)
+        ]
+        args = (DEMO_DEVICE, "session", self.lo, self.lo + 60, self.now)
+        first = self.service.analyze(*args, rows=rows[1:2])
+        filled = self.service.analyze(*args, rows=rows)
+        self.assertEqual(first["summary"]["wear_s"], 0)
+        self.assertEqual(filled["summary"]["wear_s"], 60)
+        self.assertNotEqual(first["id"], filled["id"])
+        self.assertEqual(filled["status"], "simulated")
+        self.service.mode = "off"
+        off = self.service.analyze(*args, rows=rows)
+        self.assertEqual(off["status"], "fallback")
+        self.assertNotEqual(filled["id"], off["id"])
+
+    def test_source_revision_refreshes_evidence_but_reuses_model_result(self):
+        rows = [
+            dict(self.rows[0], ts=self.lo, posture_class=0, bad_duration_s=0),
+            dict(self.rows[0], ts=self.lo + 10, posture_class=2, bad_duration_s=11),
+            dict(self.rows[0], ts=self.lo + 30, posture_class=0, bad_duration_s=0),
+        ]
+        revised = [dict(row) for row in rows]
+        revised[1]["ts"] = self.lo + 20
+        for row in rows + revised:
+            row["fw_ver"] = "0.4.2"
+        self.service.mode = "deepseek"
+        self.service.verified_firmware = ["0.4.2"]
+        with patch.dict(os.environ, {"LOCAL_AI_DEEPSEEK_KEY": "offline"}):
+            with patch.object(self.service, "model", return_value={"status": "deepseek", "text": "offline"}) as model:
+                args = (DEMO_DEVICE, "anomaly", self.lo, self.lo + 31, self.now)
+                first = self.service.analyze(*args, rows=rows)
+                second = self.service.analyze(*args, rows=revised)
+                model.assert_called_once()
+        self.assertEqual(first["review"]["anomaly_ts"], self.lo + 10)
+        self.assertEqual(second["review"]["anomaly_ts"], self.lo + 20)
+        self.assertNotEqual(second["id"], first["id"])
+        self.assertEqual(second["status"], "deepseek")
+        self.assertTrue(first["model_requested"])
+        self.assertFalse(second["model_requested"])
+
+    def test_long_gap_without_removal_completes_previous_segment(self):
+        rows = [
+            dict(self.rows[0], ts=self.lo + offset, posture_class=0, bad_duration_s=0)
+            for offset in range(0, 301, 60)
+        ]
+        generated = list(candidates(rows, self.lo + 421))
+        self.assertIn(("session", self.lo, self.lo + 301, "completed"), generated)
+
+    def test_status_uses_actual_latest_snapshot_and_unknown_connectivity(self):
+        old_ts = self.now - 31 * 86400
+        export = self.source.with_name("old.csv")
+        target = self.source.with_name("old.sqlite3")
+        export.write_text(
+            "device_id,session_id,ts,posture_class,bad_duration_s,pitch,roll,motion_var,battery,fw_ver,trigger_type\n"
+            f"preview-old,old-session,{old_ts},0,0,100,0,0,77,0.4.3,1\n",
+            encoding="utf-8",
+        )
+        import_events(target, export, {"preview-old"})
+        service = LocalAI(target, target.with_suffix(".results.sqlite3"), "off", {"preview-old"})
+        if sys.platform == "win32":
+            from test_env import _NoPipePolicy
+
+            original = asyncio.get_event_loop_policy()
+            self.addCleanup(asyncio.set_event_loop_policy, original)
+            asyncio.set_event_loop_policy(_NoPipePolicy())
+        with TestClient(make_app(service), base_url="http://localhost") as client:
+            data = client.get("/api/v1/device/preview-old/status").json()["data"]
+        self.assertIsNone(data["online"])
+        self.assertEqual(data["latest_ts"], old_ts)
+        self.assertEqual(data["fw_ver"], "0.4.3")
+
     def test_import_explicit_csv_and_refuse_overwrite(self):
         export = self.source.with_suffix(".csv")
         target = self.source.with_name("imported.sqlite3")

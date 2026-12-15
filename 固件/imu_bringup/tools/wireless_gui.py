@@ -100,6 +100,11 @@ class Guide:
         if self.busy or self.start is not None:
             if not messagebox.askyesno("关闭采集窗口", "退出会停止本机引导或传输。已启动的板上录制仍会继续，确认退出吗？"):
                 return
+        if self.start is not None:
+            elapsed = time.monotonic() - self.start
+            self.events["guide_stop"] = round(max(0, min(DURATION, elapsed)), 3)
+            save_events(self.events)
+            self.start = None
         self.win.destroy()
 
     def invoke(self, action):
@@ -176,7 +181,7 @@ class Guide:
                 events = dict(rid=info.rid, start_us=info.start_us, wall_ms=info.wall_ms,
                               clock="电脑蓝牙命令时间估计", guided=True, orientation=orientation,
                               source=source, code=self.args.device_code, marks=[], sync_rtt_s=round(best[0], 4),
-                              plan=self.plan_name, phases=self.phases, cues=[])
+                              plan=self.plan_name, phases=self.phases, cues=[], guide_stop=None)
                 save_events(events)
                 self.queue.put(("armed", (info, best[1], events)))
             elif action == "get":
@@ -257,6 +262,8 @@ class Guide:
                 until, upcoming = self.phases[index+1] if index+1 < len(self.phases) else (DURATION, "结束")
                 self.clock.set(f"{elapsed:.1f} / 150 秒   ·   本段剩余 {until - elapsed:.1f} 秒   ·   下一步 {upcoming}")
             elif elapsed > DURATION + 1 and not self.busy:
+                self.events["guide_stop"] = float(DURATION)
+                save_events(self.events)
                 self.start = None
                 self.cue.set("动作结束")
                 self.clock.set("等待蓝牙取回，若中途断开可点「取回记录」")

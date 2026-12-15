@@ -113,7 +113,12 @@ function switchTab(key) {
     </header>
     <div class="layout">
       <main class="content">
-        <PersonalView v-show="activeTab === 'personal'" :key="'personal-' + source" :is-mock="source === 'sample'" />
+        <PersonalView
+          v-show="activeTab === 'personal'"
+          :active="activeTab === 'personal'"
+          :key="'personal-' + source"
+          :is-mock="source === 'sample'"
+        />
         <GroupView v-if="activeTab === 'group'" :key="'group-' + source" :is-mock="source === 'sample'" />
       </main>
     </div>

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import test from 'node:test'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { formatDateTimeCN, isComparableSample } from '../src/utils/format.js'
 
 const apiSource = readFileSync(new URL('../src/api.js', import.meta.url), 'utf8')
 function apiContext(env, fetch, search = '') {
@@ -105,13 +106,18 @@ function personal() {
   let tick, unmount, cleared = false
   const client = apiContext({}, async () => {})
   const resolve = value => fail ? Promise.reject(new Error('disconnected')) : Promise.resolve(value)
-  const context = vm.createContext({ ref, computed, Date, defineProps: () => ({ isMock: false }), CLOUD_READ_ONLY: false, LOCAL_AI: false, DEVICE_ID: 'smoke-iotda',
+  const context = vm.createContext({
+    ref, computed, watch, Date,
+    defineProps: () => ({ isMock: false }),
+    CLOUD_READ_ONLY: false, LOCAL_AI: false, DEVICE_ID: 'smoke-iotda',
     settleAll: client.settleAll,
-    createApi: () => ({ getDaily: () => resolve({ total_s: total, risk_level: 0 }), getTrend: () => resolve({}),
-      getAdvice: () => resolve({}), getDeviceStatus: () => resolve(status) }),
+    createApi: () => ({
+      getDaily: () => resolve({ total_s: total, bad_total_s: 0, bad_s: 0, bad_ratio: 0, risk_level: 0 }),
+      getTrend: () => resolve({}), getAdvice: () => resolve({}), getDeviceStatus: () => resolve(status)
+    }),
     onMounted: () => {}, onBeforeUnmount: callback => { unmount = callback },
     setInterval: callback => { tick = callback; return 1 }, clearInterval: () => { cleared = true },
-    formatDateCN: x => x,
+    formatDateCN: x => x, formatDateTimeCN, isComparableSample,
   })
   vm.runInContext(source.split('<script setup>')[1].split('</script>')[0]
     .replace(/^import .*$/gm, '').replace('import.meta.env.VITE_REVIEW_URL', 'undefined') + '\nglobalThis.view = { loadAll, daily, device, monitored, headDown, ratio, dataState, now, updatedAt, partialErrors }', context)

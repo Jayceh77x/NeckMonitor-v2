@@ -107,11 +107,9 @@ def make_app(service, *, schedule=False, allowed_origins=("http://127.0.0.1:5175
     @app.get("/api/v1/device/{device_id}/status")
     def status(device_id: str):
         ensure_device(device_id)
-        now = int(time())
-        rows = service.rows(device_id, now - 30 * 86400, now + 1)
-        latest = rows[-1] if rows else None
+        latest = service.latest(device_id)
         return ok({
-            "device_id": device_id, "online": False, "session": None,
+            "device_id": device_id, "online": None, "session": None,
             "fw_ver": latest["fw_ver"] if latest else None,
             "latest_ts": latest["ts"] if latest else None,
             "battery": latest["battery"] if latest else None,

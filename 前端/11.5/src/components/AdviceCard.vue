@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { formatDateCN } from '../utils/format'
 
 /**
@@ -24,6 +24,7 @@ const status = ref('idle')
 const picked = ref(null) // true 有用 / false 没用
 const note = ref('')
 const errorMsg = ref('')
+let requestGeneration = 0
 
 const typeLabel = {
   posture_reminder: '姿态提醒',
@@ -45,8 +46,18 @@ const evidenceText = computed(() => {
   return parts.join(' · ')
 })
 
+watch(() => props.advice.advice_id, () => {
+  requestGeneration++
+  status.value = 'idle'
+  picked.value = null
+  note.value = ''
+  errorMsg.value = ''
+})
+
 async function submit(helpful) {
   if (status.value === 'submitting' || status.value === 'done') return
+  const adviceId = props.advice.advice_id
+  const generation = ++requestGeneration
   picked.value = helpful
   status.value = 'submitting'
   errorMsg.value = ''
@@ -59,10 +70,12 @@ async function submit(helpful) {
   }
 
   try {
-    if (props.submitFn) await props.submitFn(props.advice.advice_id, payload)
+    if (props.submitFn) await props.submitFn(adviceId, payload)
+    if (generation !== requestGeneration || adviceId !== props.advice.advice_id) return
     emit('feedback', payload)
     status.value = 'done'
   } catch (e) {
+    if (generation !== requestGeneration || adviceId !== props.advice.advice_id) return
     status.value = 'error'
     errorMsg.value = e?.message || '提交失败，请稍后重试'
   }

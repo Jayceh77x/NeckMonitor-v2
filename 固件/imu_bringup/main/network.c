@@ -81,7 +81,8 @@ static void wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         ESP_LOGI(TAG, "WIFI CONNECTED: IPv4=" IPSTR, IP2STR(&event->ip_info.ip));
     } else if (base == IP_EVENT && id == IP_EVENT_STA_LOST_IP) {
         xEventGroupClearBits(state, CONNECTED);
-        ESP_LOGW(TAG, "Wi-Fi lost its IP lease; waiting for DHCP");
+        xEventGroupSetBits(state, CONNECT_REQUEST);
+        ESP_LOGW(TAG, "Wi-Fi lost its IP lease; active background reconnect requested");
     }
 }
 
@@ -123,7 +124,7 @@ static void network_task(void *arg)
                     next_sync_try = now + INT64_C(5000000);
                 }
             }
-            if (!mqtt_started && network_get_unix_time(NULL) && now >= mqtt_retry_at) {
+            if (!mqtt_started && now >= mqtt_retry_at) {
                 esp_err_t err = iotda_start();
                 mqtt_started = err == ESP_OK;
                 if (err != ESP_OK) {

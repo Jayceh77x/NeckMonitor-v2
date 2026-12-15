@@ -8,7 +8,7 @@ import struct
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
@@ -130,6 +130,78 @@ class WirelessTests(unittest.TestCase):
             (folder / "连续动作.csv").write_text("wrong")
             with self.assertRaises(ValueError):
                 list(review(folder))
+
+    def test_quality_metadata_actual_cues_and_guide_stop(self):
+        info, raw = record(3000)
+        events = dict(rid=info.rid, guided=True, plan="test", phases=[],
+                      cues=[(.5, "自然平视"), (10.5, "轻度低头")], guide_stop=50.0)
+        folder = wc.save_record(info, raw, "台架", "test", events, self.root)
+        meta = json.loads((folder / "verified.json").read_text(encoding="utf-8"))
+        self.assertEqual(meta["events"]["guide_stop"], 50.0)
+        self.assertEqual(meta.get("quality", {}).get("publishable"), False)
+        self.assertIn("guide_stopped", meta.get("quality", {}).get("issues", []))
+        self.assertEqual(meta.get("quality", {}).get("time_origin"), "recording_start_us")
+        timeline = (folder / "动作时间表.txt").read_text("utf-8")
+        self.assertIn("自然平视\t0.5–10.5 s", timeline)
+        with (folder / "提示区间.csv").open(encoding="utf-8-sig") as file:
+            spans = list(csv.reader(file))[1:]
+        self.assertEqual(spans[-1][3], "50.0")
+        self.assertEqual(list(review(folder))[-1][4], 50.0)
+
+        complete = dict(events, guide_stop=150.0,
+                        cues=[(float(t), name) for t, name in PLANS[next(iter(PLANS))]])
+        complete_folder = wc.save_record(info, raw, "台架", "test", complete, self.root)
+        complete_meta = json.loads((complete_folder / "verified.json").read_text(encoding="utf-8"))
+        self.assertEqual(complete_meta.get("quality", {}).get("publishable"), True)
+        for abnormal, reason in ((replace(info, state="partial"), "partial"),
+                                 (replace(info, drops=1), "drops")):
+            abnormal_folder = wc.save_record(abnormal, raw, "台架", "test", {}, self.root)
+            abnormal_meta = json.loads((abnormal_folder / "verified.json").read_text(encoding="utf-8"))
+            self.assertEqual(abnormal_meta.get("quality", {}).get("publishable"), False)
+            self.assertIn(reason, abnormal_meta.get("quality", {}).get("issues", []))
+
+    def test_actual_cues_share_recording_time_origin(self):
+        info, raw = record(2999)
+        shifted = []
+        for row in wc.ROW.iter_unpack(raw):
+            values = list(row)
+            values[0] += 75000
+            shifted.append(wc.ROW.pack(*values))
+        raw = b"".join(shifted)
+        info = replace(info, crc=f"{zlib.crc32(raw):08x}")
+        events = dict(rid=info.rid, guided=True, plan="test", phases=[],
+                      cues=[(.5, "自然平视"), (1., "轻度低头")], guide_stop=150.0)
+        folder = wc.save_record(info, raw, "台架", "test", events, self.root)
+        with (folder / "提示区间.csv").open(encoding="utf-8-sig") as file:
+            spans = list(csv.reader(file))[1:]
+        self.assertEqual(spans[0][4], "11")
+        meta = json.loads((folder / "verified.json").read_text(encoding="utf-8"))
+        self.assertEqual(meta.get("quality", {}).get("first_frame_offset_s"), .075)
+
+    def test_guide_close_records_actual_stop(self):
+        from wireless_gui import Guide
+        guide = Guide.__new__(Guide)
+        guide.busy = False
+        guide.start = 100.0
+        guide.events = {"rid": "deadbeef"}
+        guide.win = Mock()
+        with patch("wireless_gui.time.monotonic", return_value=150.0), \
+                patch("wireless_gui.save_events") as save, \
+                patch("wireless_gui.messagebox.askyesno", return_value=True):
+            guide.close()
+        self.assertEqual(guide.events.get("guide_stop"), 50.0)
+        self.assertIsNone(guide.start)
+        save.assert_called_once_with(guide.events)
+        guide.win.destroy.assert_called_once_with()
+
+    def test_capture_init_errors_propagate(self):
+        root = Path(__file__).resolve().parents[1]
+        header = (root / "optional/ble_wifi/capture.h").read_text(encoding="utf-8")
+        source = (root / "optional/ble_wifi/capture.c").read_text(encoding="utf-8")
+        ble = (root / "optional/ble_wifi/ble_wifi.c").read_text(encoding="utf-8")
+        self.assertIn("esp_err_t capture_init(", header)
+        self.assertIn("esp_err_t capture_init(", source)
+        self.assertIn("ESP_RETURN_ON_ERROR(capture_init(pop, advertised_name + 8)", ble)
 
     def test_zero_frame_recovery_requires_explicit_token_and_new_status(self):
         torn = wc.Status.parse(b"NM1 torn 10203040 0 00000000 0 0 1 1 0")

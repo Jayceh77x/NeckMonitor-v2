@@ -2,6 +2,59 @@
 
 第十一届华为 ICT 大赛 · 创新赛赛题一 · **颈椎负荷风险评估系统**。挂脖终端通过 Wi-Fi 将姿态事件上传到华为云 IoTDA，ECS 上的 FastAPI 接收并统计，Vue 看板显示日报、趋势、建议与群体排行。
 
+## 12 月 15 日全量审查修复 · 队友试用
+
+分支 `codex/acceptance-1215` 基于 `4dbe99a`，已整合云端、前端和固件候选。无需再打补丁。请在独立目录试用，先不要合并 main、部署到 ECS 或直接覆盖真机固件。
+
+### Windows 本机联调
+
+准备 Git、Python 3.13 和 Node.js 22 或 24。在 PowerShell 执行以下命令。已在本分支仓库根目录时跳过前两行。
+
+```powershell
+git clone --single-branch --branch codex/acceptance-1215 https://github.com/Jayceh77x/NeckMonitor-v2.git NeckMonitor-acceptance
+Set-Location NeckMonitor-acceptance
+py -3.13 -m venv 云端\.venv
+.\云端\.venv\Scripts\python.exe -m pip install -r 云端\requirements.txt
+Set-Location 前端\11.5
+npm.cmd ci
+npm.cmd test
+npm.cmd run build
+Remove-Item Env:NECKMON_AI_SOURCE -ErrorAction SilentlyContinue
+.\Open-AI-Preview.cmd
+```
+
+浏览器打开 <http://127.0.0.1:5175/>。页面应标明本机合成联调数据。确认个人页有监测和低头时长、小时分布与趋势图，切到群体页再切回，刷新后应正常显示。在手机宽度下确认图表可见且无需横向滚动。此模式使用 8803 端口的本机服务与模拟分析，不需要设备、云端密码或模型密钥。结束时在前后端两个窗口分别按 Ctrl+C。
+
+### 云端回归
+
+另开 PowerShell，从仓库根目录执行。使用全新克隆，不复制生产 .env、不加 --real。
+
+```powershell
+Set-Location 云端
+$env:PYTHONUTF8 = '1'
+$env:ENV = 'dev'
+$env:DATABASE_URL = 'sqlite:///./sandbox.db'
+$env:REDIS_URL = 'redis://127.0.0.1:1/0'
+$env:POSTURE_AI_MODE = 'off'
+.\.venv\Scripts\python.exe -m unittest discover
+.\.venv\Scripts\python.exe smoke_test.py
+.\.venv\Scripts\python.exe contract_test.py
+.\.venv\Scripts\python.exe -m unittest discover -s 姿态离线评估
+```
+
+### 审查结果与验收边界
+
+| 相关 ISSUE | 重点复核 |
+| --- | --- |
+| 002–004、006、008–012、016–020、022–023、026–027 | 去重、持久兜底、乱序、跨日统计、测试隔离、生产授权与迁移。未校时上报单独存为 .unsynced 待对账，历史坏数据未迁移。异常分母仍保留兼容字段，不据此判断健康风险。 |
+| 013、021、028、032–033、039–041 | 看板设备归属、时间展示、图表恢复与分析缓存。补齐窗口边界后须更新覆盖秒数，模式切换不得沿用模拟结果。 |
+| 024、036–038 | 离线对照、BLE 无效角与归档质量。测试替身不能证明真实采集质量。 |
+| 001、005、007、014–015、025、029–031、034–035 | 固件先按固件目录指南用独立构建目录验证 ESP-IDF。获准使用测试板后依次检查佩戴、低头、摘下、重戴、断网、重启和补传。对照串口、IoTDA、数据库和页面，确认无重复计时、无断电时段虚增。正常检查点允许损失约 15 秒加调度延迟，持续写入失败时不保证。 |
+
+仍需验证真实 MySQL/Redis、HTTPS 回调、迁移回滚、板端持久存储和功耗。双重存储失败应答、永久 SQL 错误隔离、快速重戴总结及冻结契约变更仍待确认。不要执行 eFuse 烧写或生产密钥变更。
+
+反馈时附 `git rev-parse --short HEAD`、环境、复现步骤、预期与实际结果和脱敏日志。请标明使用合成数据还是真机。
+
 ## 三个入口
 
 | 要做什么 | 从哪里开始 |

@@ -13,7 +13,7 @@ export const CLOUD_READ_ONLY = API_BASE === '/cloud' || DEPLOYED_DASHBOARD
 export const LEGACY_CLOUD_ANALYSIS = API_BASE === '/cloud' && import.meta.env.DEV
   && import.meta.env.VITE_LEGACY_CLOUD_AI === '1'
 export const LOCAL_AI = DEPLOYED_DASHBOARD || (API_BASE === '/local-data' && import.meta.env.VITE_LOCAL_AI === '1')
-export const LOCAL_AI_SOURCE_LABEL = DEPLOYED_DASHBOARD ? 'ECS · 真机上报'
+export const LOCAL_AI_SOURCE_LABEL = DEPLOYED_DASHBOARD ? 'ECS·授权设备快照'
   : import.meta.env.VITE_LOCAL_AI_SOURCE === 'sqlite' ? '本机 SQLite 导入数据' : '本机合成联调数据'
 
 /**

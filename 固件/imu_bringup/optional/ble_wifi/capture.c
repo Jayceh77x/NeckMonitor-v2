@@ -251,26 +251,37 @@ static esp_err_t command(uint32_t session, const uint8_t *in, ssize_t len,
     return ESP_OK;
 }
 
-void capture_init(const char *secret, const char *suffix)
+esp_err_t capture_init(const char *secret, const char *suffix)
 {
+    if (!secret || !secret[0]) {
+        ESP_LOGE(TAG, "Capture setup code missing");
+        return ESP_ERR_INVALID_ARG;
+    }
     part = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, 0x40, "nm_imu");
-    if (!part || part->size != 0x40000 || !secret || !secret[0]) {
-        ESP_LOGE(TAG, "Capture partition or setup code missing");
-        return;
+    if (!part) {
+        ESP_LOGE(TAG, "Capture partition missing");
+        return ESP_ERR_NOT_FOUND;
+    }
+    if (part->size != 0x40000) {
+        ESP_LOGE(TAG, "Capture partition has unexpected size");
+        return ESP_ERR_INVALID_SIZE;
     }
     recover();
     lock = xSemaphoreCreateMutex();
     samples = xQueueCreate(24, sizeof(capture_sample_t));
     if (!lock || !samples || xTaskCreate(writer, "imu_writer", 3072, NULL, 3, NULL) != pdPASS) {
         if (samples) vQueueDelete(samples);
+        if (lock) vSemaphoreDelete(lock);
         samples = NULL;
+        lock = NULL;
         ESP_LOGE(TAG, "Cannot start writer");
-        return;
+        return ESP_ERR_NO_MEM;
     }
     pop = (protocomm_security1_params_t){.data = (const uint8_t *)secret, .len = strlen(secret)};
     snprintf(device_name, sizeof(device_name), "NM_REC_%s", suffix);
     open_once = true;
     ESP_LOGI(TAG, "NM1 ready: %s persisted=%u", names[state], (unsigned)committed);
+    return ESP_OK;
 }
 
 static bool close_ble(void)

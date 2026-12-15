@@ -31,9 +31,12 @@ def review(folder):
     if not cues or not stamps or events.get("rid") != info.rid:
         raise ValueError("缺少本轮实际提示时刻，不能按计划推算")
     seconds = [(stamp - info.start_us) / 1e6 for stamp in stamps]
+    guide_stop = events.get("guide_stop")
+    if guide_stop is None:
+        guide_stop = 150
     reference = None
     for i, (start, name) in enumerate(cues):
-        end = cues[i+1][0] if i+1 < len(cues) else 150
+        end = cues[i+1][0] if i+1 < len(cues) else guide_stop
         if not 0 <= start < end <= 150:
             raise ValueError("提示时刻异常")
         # Keep the original inclusive CSV bounds. For comparison only, trim

@@ -181,7 +181,10 @@ def existing_evidence(request: Request):
     headers = {"Authorization": request.headers["authorization"]}
     try:
         with build_opener(NoRedirect()).open(URLRequest(target, headers=headers), timeout=5) as reply:
-            return Response(content=reply.read(750_000), status_code=reply.status, headers={
+            body = reply.read(750_001)
+            if len(body) > 750_000:
+                return Response(content="Upstream evidence exceeds 750000 bytes", status_code=502)
+            return Response(content=body, status_code=reply.status, headers={
                 name: reply.headers[name] for name in ("Content-Type", "Content-Security-Policy")
                 if name in reply.headers
             })

@@ -11,6 +11,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "posture.h"
+#include "imu_recovery.h"
 #include "network.h"
 #include "telemetry.h"
 #include "power.h"
@@ -123,12 +124,6 @@ void app_main(void)
         esp_err_t err = i2c_master_probe(bus, address, 100);
         ESP_LOGI(TAG, "Probe 0x%02X: %s", address, esp_err_to_name(err));
     }
-    if (i2c_master_probe(bus, IMU_ADDRESS, 100) != ESP_OK) {
-        ESP_LOGE(TAG, "No device at 0x6A. Check 3V3/GND, D4-SDA, D5-SCL and SDO-GND.");
-        ESP_ERROR_CHECK(i2c_del_master_bus(bus));
-        return;
-    }
-
     const i2c_device_config_t device_config = {
         .dev_addr_length = I2C_ADDR_BIT_LEN_7,
         .device_address = IMU_ADDRESS,
@@ -136,13 +131,22 @@ void app_main(void)
     };
     i2c_master_dev_handle_t dev = NULL;
     ESP_ERROR_CHECK(i2c_master_bus_add_device(bus, &device_config, &dev));
-    esp_err_t err = init_sensor(dev);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "Sensor initialization failed: %s", esp_err_to_name(err));
-        ESP_ERROR_CHECK(i2c_master_bus_rm_device(dev));
-        ESP_ERROR_CHECK(i2c_del_master_bus(bus));
-        return;
+    imu_recovery_t recovery;
+    imu_recovery_init(&recovery, esp_timer_get_time());
+    esp_err_t err = ESP_OK;
+    while (recovery.state != IMU_RECOVERY_FAULT) {
+        if (imu_recovery_due(&recovery, esp_timer_get_time())) {
+            err = i2c_master_probe(bus, IMU_ADDRESS, 100);
+            if (err == ESP_OK) err = init_sensor(dev);
+            if (err == ESP_OK) break;
+            imu_recovery_fail(&recovery, esp_timer_get_time());
+            ESP_LOGE(TAG, "IMU init retry=%u/%u state=%d: %s", recovery.attempts,
+                     IMU_RECOVERY_MAX_ATTEMPTS, recovery.state, esp_err_to_name(err));
+        }
+        vTaskDelay(pdMS_TO_TICKS(100));
     }
+    if (recovery.state == IMU_RECOVERY_FAULT)
+        ESP_LOGE(TAG, "IMU FAULT: initialization exhausted; network remains active, sampling idle");
 
     esp_err_t telemetry_err = telemetry_start();
     if (telemetry_err != ESP_OK)
@@ -152,6 +156,7 @@ void app_main(void)
     puts("uptime_us,ax_raw,ay_raw,az_raw,gx_raw,gy_raw,gz_raw,calibrated,angle_valid,pitch_deg,roll_deg,pitch_rel_deg,roll_rel_deg,gx_dps,gy_dps,gz_dps,acc_norm_g,acc_usable");
     posture_t posture;
     posture_init(&posture);
+    imu_recovery_init(&recovery, esp_timer_get_time());
     int64_t last_hint_us = 0;
     int64_t previous_sample_us = 0, interval_min_us = INT64_MAX, interval_max_us = 0;
     int64_t stats_at_us = esp_timer_get_time();
@@ -163,6 +168,30 @@ void app_main(void)
 #endif
     TickType_t last_wake = xTaskGetTickCount();
     while (true) {
+        if (recovery.state == IMU_RECOVERY_FAULT && !recovery.awaiting_sample) {
+            int64_t fault_now_us = esp_timer_get_time();
+            if (imu_recovery_due(&recovery, fault_now_us)) {
+                esp_err_t retry_err = init_sensor(dev);
+                if (retry_err == ESP_OK) {
+                    posture_init(&posture);
+                    imu_recovery_restarted(&recovery, esp_timer_get_time());
+                    previous_sample_us = 0;
+                    last_wake = xTaskGetTickCount();
+                    ESP_LOGI(TAG, "IMU low-frequency retry succeeded; awaiting a real sample");
+                } else {
+                    imu_recovery_fail(&recovery, fault_now_us);
+                    ESP_LOGW(TAG, "IMU low-frequency retry failed; next=%" PRId64,
+                             recovery.retry_at_us);
+                }
+                last_hint_us = fault_now_us;
+            }
+            if (fault_now_us - last_hint_us >= INT64_C(30000000)) {
+                last_hint_us = fault_now_us;
+                ESP_LOGE(TAG, "IMU FAULT: persistent; low-frequency retry remains armed");
+            }
+            vTaskDelay(pdMS_TO_TICKS(1000));
+            continue;
+        }
 #ifdef NM_CAPTURE
         // NimBLE's host runs at max-4 and does the Security 1 handshake on this
         // single core. Let the 20 Hz task preempt that work during recording.
@@ -195,6 +224,7 @@ void app_main(void)
                     if (interval_us > 75000 || interval_us <= 0) ++gaps;
                 }
                 previous_sample_us = now_us;
+                imu_recovery_sample(&recovery, now_us);
                 bool was_calibrated = posture.calibrated;
                 bool valid = posture_update(&posture, acc, gyro, now_us);
 #ifdef NM_CAPTURE
@@ -238,9 +268,29 @@ void app_main(void)
                        valid ? posture.gyro_dps[2] : NAN, posture.acc_norm_g, posture.acc_usable);
             }
         }
-        if (err != ESP_OK) {
+        if (err != ESP_OK && recovery.state == IMU_RECOVERY_READY) {
             ++read_errors;
-            ESP_LOGE(TAG, "Read failed: %s; check wiring", esp_err_to_name(err));
+            ESP_LOGE(TAG, "Read failed: %s; scheduling soft reset", esp_err_to_name(err));
+        }
+        int64_t health_now_us = esp_timer_get_time();
+        bool stalled = imu_recovery_stalled(&recovery, health_now_us);
+        imu_recovery_wait_timeout(&recovery, health_now_us);
+        if ((err != ESP_OK || stalled) && imu_recovery_due(&recovery, health_now_us)) {
+            if (stalled) ESP_LOGE(TAG, "IMU STALL: no new sample for 3 s; reinitializing");
+            esp_err_t recovery_err = init_sensor(dev);
+            if (recovery_err == ESP_OK) {
+                posture_init(&posture);
+                imu_recovery_restarted(&recovery, esp_timer_get_time());
+                previous_sample_us = 0;
+                last_wake = xTaskGetTickCount();
+                ESP_LOGI(TAG, "IMU init succeeded; awaiting a real sample");
+            } else {
+                imu_recovery_fail(&recovery, health_now_us);
+            }
+            ESP_LOGW(TAG, "IMU recovery attempt=%u/%u init_err=%s awaiting=%d", recovery.attempts,
+                     IMU_RECOVERY_MAX_ATTEMPTS, esp_err_to_name(recovery_err), recovery.awaiting_sample);
+            if (recovery.state == IMU_RECOVERY_FAULT && !recovery.awaiting_sample)
+                ESP_LOGE(TAG, "IMU FAULT: persistent; low-frequency retry remains armed");
         }
         int64_t stats_now_us = esp_timer_get_time();
         if (stats_now_us - stats_at_us >= INT64_C(30000000)) {

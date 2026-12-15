@@ -1,7 +1,12 @@
-from datetime import date, datetime
+from __future__ import annotations
+
+import re
+from datetime import date, datetime, timezone
 from typing import Generic, List, Optional, TypeVar
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.api.security import valid_device_id
 
 T = TypeVar("T")
 
@@ -26,18 +31,18 @@ class IoTDAResp(BaseModel):
 
 
 class PushHeader(BaseModel):
-    device_id: Optional[str] = None
-    product_id: Optional[str] = None
+    device_id: Optional[str] = Field(default=None, max_length=64)
+    product_id: Optional[str] = Field(default=None, max_length=64)
 
 
 class ServiceItem(BaseModel):
     service_id: Optional[str] = None
-    properties: Optional[dict] = None
-    event_time: Optional[str] = None
+    properties: object = None
+    event_time: object = None
 
 
 class NotifyBody(BaseModel):
-    services: List[ServiceItem] = Field(default_factory=list)
+    services: List[object] = Field(default_factory=list)
 
 
 class NotifyData(BaseModel):
@@ -92,8 +97,86 @@ class PostureProperties(PostureFieldsMixin, PostureMetricsMixin):
     ts_valid: int = Field(default=0, ge=0, le=1)
 
 
-class EventCreate(PostureFieldsMixin, PostureMetricsMixin):
+_SEMVER = re.compile(
+    r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
+    r"(?:-(?P<prerelease>[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
+    r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
+)
+_MISSING_EVENT_TIME = object()
+
+
+def _validate_report_fields(event: IoTDAPostureProperties | EventCreate) -> None:
+    required = {"battery", "fw_ver", "trigger"}
+    if event.trigger != 3:
+        required.update(("bad_duration_s", "pitch", "roll", "motion_var"))
+    missing = sorted(required - event.model_fields_set)
+    if missing:
+        raise ValueError(f"缺少上报字段: {', '.join(missing)}")
+    version = _SEMVER.fullmatch(event.fw_ver)
+    if version is None or any(
+        part.isdigit() and len(part) > 1 and part.startswith("0")
+        for part in (version.group("prerelease") or "").split(".")
+    ):
+        raise ValueError("fw_ver 必须符合 SemVer")
+
+
+class IoTDAPostureProperties(PostureProperties):
+    model_config = ConfigDict(strict=True)
+    ts_valid: int = Field(ge=0, le=1)
+
+    @model_validator(mode="after")
+    def _check_report_fields(self):
+        _validate_report_fields(self)
+        return self
+
+    def validate_event_time(self, event_time: object = _MISSING_EVENT_TIME) -> None:
+        if self.ts_valid == 0:
+            if event_time is not _MISSING_EVENT_TIME:
+                raise ValueError("ts_valid=0 时禁止上传 event_time")
+            return
+        expected = datetime.fromtimestamp(self.ts, timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        if event_time != expected:
+            raise ValueError("ts_valid=1 时 event_time 必须是与 ts 一致的 UTC 时间")
+
+
+class QueuedPostureEvent(PostureProperties):
+    """既有队列保存的是已标准化的属性，旧记录没有 event_time。"""
+
+    model_config = ConfigDict(strict=True)
     device_id: str = Field(min_length=1, max_length=64)
+    product_id: Optional[str] = Field(default=None, max_length=64)
+    clock_valid: Optional[bool] = None
+    trigger: int = Field(ge=1, le=4)
+    bad_duration_s: int = Field(ge=0, le=65535)
+    pitch: int = Field(ge=-18000, le=18000)
+    roll: int = Field(ge=-18000, le=18000)
+    motion_var: int = Field(ge=0, le=32767)
+    battery: int = Field(ge=0, le=255)
+    fw_ver: str = Field(max_length=16)
+
+    @field_validator("device_id")
+    @classmethod
+    def _check_device_id(cls, v: str) -> str:
+        if not valid_device_id(v):
+            raise ValueError("device_id 无效")
+        return v
+
+
+class EventCreate(PostureFieldsMixin, PostureMetricsMixin):
+    model_config = ConfigDict(strict=True)
+    device_id: str = Field(min_length=1, max_length=64)
+
+    @field_validator("device_id")
+    @classmethod
+    def _check_device_id(cls, v: str) -> str:
+        if not valid_device_id(v):
+            raise ValueError("device_id 无效")
+        return v
+
+    @model_validator(mode="after")
+    def _check_report_fields(self):
+        _validate_report_fields(self)
+        return self
 
     def as_properties(self) -> "PostureProperties":
         return PostureProperties.model_validate(self.model_dump(exclude={"device_id"}))

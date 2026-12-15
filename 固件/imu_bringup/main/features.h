@@ -26,13 +26,16 @@ typedef struct {
     int pitch;
     int roll;
     int motion_var;
-    int posture_class, bad_duration_s, trigger;
+    int posture_class, bad_duration_s, trigger, ts_valid;
 } feature_snapshot_t;
 
 typedef struct {
     feature_snapshot_t data;
     int64_t unix_s;
 } wear_event_t;
+
+/* The sink must durably accept the whole batch before true is returned. */
+typedef bool (*wear_event_sink_t)(void *context, wear_event_t events[], unsigned count);
 
 typedef struct {
     int neutral_pitch, neutral_roll;
@@ -50,6 +53,14 @@ wear_position_t wear_position(const feature_window_t *window, const feature_snap
 // Pause the timer without declaring removal until the rest condition is met.
 bool wear_handling(const wear_tracker_t *t, const feature_window_t *window);
 void wear_pause(wear_tracker_t *t);
+/* Latch a removal candidate for at most 30 seconds. Renewed upright wear
+ * evidence cancels it; a zero timestamp means no candidate. */
+bool wear_removal_update(int64_t *since_us, bool removing, bool worn_evidence, int64_t now_us);
+/* Boot-relative timestamps cannot survive a reset. Invalidate only these two
+ * values; Unix event time, posture state and the remainder remain intact. */
+bool wear_checkpoint_due(int64_t now_us, int64_t saved_us, int64_t attempted_us);
+int64_t wear_checkpoint_end_time(const wear_tracker_t *t, int64_t last_event_s);
+void wear_restore_boot_timing(wear_tracker_t *t, int64_t *removal_us);
 
 /* Calibrate from a fresh, stable five-second window taken while looking ahead.
  * The mounting used in the group's recording maps falling roll to forward pitch. */
@@ -61,6 +72,17 @@ unsigned wear_step(wear_tracker_t *t, const feature_window_t *window,
                    const feature_snapshot_t *s, int64_t unix_s, wear_event_t events[2]);
 unsigned wear_end(wear_tracker_t *t, int64_t unix_s, wear_event_t events[2]);
 bool wear_sync(wear_tracker_t *t, int64_t unix_s, wear_event_t *event);
+
+/* Transactional wrappers restore the tracker when the durable sink rejects
+ * any event. Existing non-checked APIs remain available for pure algorithms. */
+bool wear_begin_checked(wear_tracker_t *t, const feature_window_t *window,
+                        const feature_snapshot_t *s, int64_t unix_s, wear_event_t *initial,
+                        wear_event_sink_t sink, void *context);
+unsigned wear_step_checked(wear_tracker_t *t, const feature_window_t *window,
+                           const feature_snapshot_t *s, int64_t unix_s, wear_event_t events[2],
+                           wear_event_sink_t sink, void *context);
+bool wear_sync_checked(wear_tracker_t *t, int64_t unix_s, wear_event_t *event,
+                       wear_event_sink_t sink, void *context);
 
 void features_reset(feature_window_t *window);
 
@@ -80,6 +102,15 @@ bool features_snapshot(const feature_window_t *window, feature_snapshot_t *out);
  * event_time must equal unix_s in UTC.
  * On failure the output is empty when a writable buffer is available. */
 bool features_json(char *out, size_t capacity,
-                         const feature_snapshot_t *snapshot,
-                         const char session_id[13], int64_t unix_s,
-                         const char *event_time);
+                          const feature_snapshot_t *snapshot,
+                          const char session_id[13], int64_t unix_s,
+                          const char *event_time);
+/* Status-aware variant: ts_valid=0 requires a null event_time and omits it. */
+bool features_json_status(char *out, size_t capacity,
+                          const feature_snapshot_t *snapshot,
+                          const char session_id[13], int64_t unix_s,
+                          const char *event_time);
+/* Negative Unix differences are rollback, not a persistent 60 s wait. The
+ * monotonic boot-local slot still applies independently. */
+bool wear_rate_limited(int64_t unix_s, int64_t last_sync_s,
+                       int64_t now_us, int64_t last_enqueue_us);

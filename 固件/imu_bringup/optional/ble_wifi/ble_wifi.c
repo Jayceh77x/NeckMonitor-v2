@@ -141,7 +141,7 @@ esp_err_t ble_wifi_init(const char *pop, wifi_config_t *station)
     // Recording must be available offline, even on a board without a saved AP.
     // Holding BOOT for >= 3 s still opens the original Wi-Fi setup.
     first_session = false;
-    capture_init(pop, advertised_name + 8);
+    ESP_RETURN_ON_ERROR(capture_init(pop, advertised_name + 8), TAG, "Start offline capture");
 #endif
     return ESP_OK;
 }

@@ -1,8 +1,9 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 
 from app.api.deps import ApiResponse, fail, ok
+from app.api.security import require_device_access
 from app.schemas import DailyReportData, Resp, TrendData
 from app.services import stats
 
@@ -16,10 +17,12 @@ router = APIRouter(prefix="/api/v1/report", tags=["统计报表"])
     response_model=Resp[DailyReportData],
 )
 def daily_report(
+    request: Request,
     device_id: str = Query(..., description="设备 ID"),
     date_str: date | None = Query(None, alias="date", description="日期 YYYY-MM-DD，缺省为 UTC+8 今天"),
     resp: ApiResponse = Depends(),
 ):
+    require_device_access(request, device_id)
     d = date_str or stats.today_cst()
     try:
         report = stats.get_daily_report(resp.db, device_id, d)
@@ -35,10 +38,12 @@ def daily_report(
     response_model=Resp[TrendData],
 )
 def trend(
+    request: Request,
     device_id: str = Query(..., description="设备 ID"),
     days: int = Query(7, ge=1, le=90, description="趋势天数"),
     resp: ApiResponse = Depends(),
 ):
+    require_device_access(request, device_id)
     try:
         data = stats.get_trend(resp.db, device_id, days)
         return ok(TrendData(device_id=device_id, days=days, **data).model_dump())

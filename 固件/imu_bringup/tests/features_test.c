@@ -1,4 +1,4 @@
-#include <assert.h>
+#include "test_check.h"
 #include <limits.h>
 #include <math.h>
 #include <stdio.h>
@@ -191,6 +191,31 @@ static void json_validation(void)
     puts("PASS: complete bench JSON, integer/time/session validation and buffer truncation");
 }
 
+static void degraded_time_and_rate_limit(void)
+{
+    feature_window_t window;
+    feature_snapshot_t snapshot = flat_window(&window, 50000);
+    snapshot.ts_valid = 0;
+    char json[1024];
+    const char *session = "a1b2c3D4E5F6";
+    assert(features_json_status(json, sizeof(json), &snapshot, session, 0, NULL));
+    assert(strstr(json, "\"ts_valid\":0") && !strstr(json, "event_time"));
+    assert(!features_json_status(json, sizeof(json), &snapshot, session, 0, "19700101T000000Z"));
+    snapshot.ts_valid = 1;
+    assert(!features_json_status(json, sizeof(json), &snapshot, session, 0, NULL));
+    assert(features_json_status(json, sizeof(json), &snapshot, session, 0, "19700101T000000Z"));
+    assert(strstr(json, "\"ts_valid\":1") && strstr(json, "\"event_time\""));
+
+    assert(!wear_rate_limited(900, 1000, 0, 0));
+    assert(wear_rate_limited(1000, 1000, 0, 0));
+    assert(wear_rate_limited(1001, 1000, 0, 0));
+    assert(!wear_rate_limited(1060, 1000, 0, 0));
+    assert(wear_rate_limited(0, 0, 2000000, 1000000));
+    assert(!wear_rate_limited(0, 0, 61000000, 1000000));
+    assert(!wear_rate_limited(0, 0, 500000, 1000000));
+    puts("PASS: ts_valid=0 omits event_time and rollback cannot pin the 60 s rate limit");
+}
+
 static unsigned advance(wear_tracker_t *t, feature_window_t *w, float roll, int64_t us,
                         wear_event_t out[2])
 {
@@ -291,6 +316,137 @@ static void alternating_grades(void)
     for (unsigned j = 0; j < n; ++j) total += e[j].data.bad_duration_s;
     assert(changes == 30 && first && total == (us - first) / 1000000);
     puts("PASS: 30 bad grade changes preserve fractional seconds");
+}
+
+static bool reject_events(void *context, wear_event_t events[], unsigned count)
+{
+    (void)context;
+    (void)events;
+    (void)count;
+    return false;
+}
+
+static bool accept_events(void *context, wear_event_t events[], unsigned count)
+{
+    (void)context;
+    (void)events;
+    return count > 0;
+}
+
+static void rejected_event_rolls_back(void)
+{
+    wear_tracker_t tracker = {
+        .neutral_roll = 2000,
+        .state = 1,
+        .candidate = 1,
+        .last_us = INT64_C(5000000),
+        .remainder_us = INT64_C(60000000),
+        .last_match = {.unix_s = 1797178109, .data = {.posture_class = 1}},
+    };
+    feature_window_t window = {.samples = FEATURE_SAMPLES};
+    feature_snapshot_t snapshot = {.samples = FEATURE_SAMPLES, .last_us = 5050000};
+    wear_event_t events[2];
+    unsigned n = wear_step_checked(&tracker, &window, &snapshot, 1797178110,
+                                   events, reject_events, NULL);
+    assert(!n && tracker.state == 1 && tracker.candidate == 1);
+    assert(tracker.last_us == 5000000 && tracker.remainder_us == 60000000);
+    assert(tracker.last_match.unix_s == 1797178109);
+    n = wear_step_checked(&tracker, &window, &snapshot, 1797178110,
+                          events, accept_events, NULL);
+    assert(n == 1 && events[0].data.bad_duration_s == 60);
+
+    feature_snapshot_t initial = flat_window(&window, 50000);
+    wear_tracker_t before = {0};
+    tracker = before;
+    assert(!wear_begin_checked(&tracker, &window, &initial, 1797178109,
+                               events, reject_events, NULL));
+    assert(!tracker.state && !tracker.remainder_us && !tracker.last_us);
+    puts("PASS: rejected begin/step preserve tracker state and accepted step still commits");
+}
+
+static void bounded_removal(void)
+{
+    int64_t since = 0;
+    assert(!wear_removal_update(&since, false, false, 1000000));
+    assert(!since);
+    assert(!wear_removal_update(&since, true, false, 1000000));
+    assert(since == 1000000);
+    assert(!wear_removal_update(&since, false, false, 30999999));
+    assert(wear_removal_update(&since, false, false, 31000000));
+    assert(wear_removal_update(&since, false, false, 32000000));
+    since = 0;
+    assert(!wear_removal_update(&since, true, false, 1000000));
+    assert(!wear_removal_update(&since, false, true, 2000000));
+    assert(!since && !wear_removal_update(&since, false, false, 32000000));
+    puts("PASS: non-desk removal is bounded and renewed wear cancels the pending end");
+}
+
+static void restored_boot_timing(void)
+{
+    wear_tracker_t restored = {
+        .state = 1,
+        .candidate = 1,
+        .last_us = INT64_C(900000000),
+        .remainder_us = INT64_C(25000000),
+    };
+    int64_t removal_us = INT64_C(500000000);
+    wear_restore_boot_timing(&restored, &removal_us);
+    assert(restored.last_us == -1 && !removal_us);
+    assert(restored.state == 1 && restored.candidate == 1);
+    assert(restored.remainder_us == 25000000);
+
+    feature_window_t window = {.samples = FEATURE_SAMPLES};
+    feature_snapshot_t snapshot = {.samples = FEATURE_SAMPLES, .last_us = 1000000};
+    wear_event_t events[2];
+    (void)wear_step(&restored, &window, &snapshot, 1797178109, events);
+    assert(restored.last_us == 1000000);
+    puts("PASS: restored boot-relative clocks are invalidated without losing posture or remainder");
+}
+
+static void continuous_sampling_and_long_end(void)
+{
+    feature_window_t window;
+    feature_snapshot_t snapshot = flat_window(&window, 50000);
+    wear_tracker_t every, scheduled;
+    wear_event_t events[2];
+    assert(wear_begin(&every, &window, &snapshot, 1797178109, events));
+    assert(wear_begin(&scheduled, &window, &snapshot, 1797178109, events));
+    int every_total = 0, scheduled_total = 0;
+    int64_t us = 5000000;
+    for (int i = 1; i <= 240; ++i) {
+        assert(features_add(&window, FLAT, 12.25f, -23.5f, us += 50000));
+        assert(features_snapshot(&window, &snapshot));
+        unsigned n = wear_step(&every, &window, &snapshot, 1797178109 + us / 1000000, events);
+        for (unsigned j = 0; j < n; ++j) every_total += events[j].data.bad_duration_s;
+        if (i % 12 == 0) {
+            n = wear_step(&scheduled, &window, &snapshot, 1797178109 + us / 1000000, events);
+            for (unsigned j = 0; j < n; ++j) scheduled_total += events[j].data.bad_duration_s;
+        }
+    }
+    unsigned n = wear_end(&every, 1797178200, events);
+    for (unsigned j = 0; j < n; ++j) every_total += events[j].data.bad_duration_s;
+    n = wear_end(&scheduled, 1797178200, events);
+    for (unsigned j = 0; j < n; ++j) scheduled_total += events[j].data.bad_duration_s;
+    assert(every_total > 0 && scheduled_total == every_total);
+
+    wear_tracker_t end = {
+        .state = 1,
+        .candidate = 1,
+        .remainder_us = INT64_C(61900000),
+        .last_match = {.data = {.posture_class = 1, .trigger = 1}},
+    };
+    int total = 0, ends = 0;
+    for (unsigned call = 0; call < 4; ++call) {
+        n = wear_end(&end, 1797178201 + call, events);
+        if (!n) break;
+        for (unsigned j = 0; j < n; ++j) {
+            total += events[j].data.bad_duration_s;
+            ends += events[j].data.posture_class == 3;
+        }
+    }
+    assert(total == 61 && ends == 1 && end.state == 3);
+    assert(end.remainder_us == 900000);
+    puts("PASS: continuous 20 Hz sampling under 600 ms scheduling and 61.9 s end settlement");
 }
 
 static void automatic_wear_cycle(void)
@@ -412,8 +568,13 @@ int main(void)
     circular_roll();
     invalid_samples_and_timing();
     json_validation();
+    degraded_time_and_rate_limit();
     wear_test();
+    rejected_event_rolls_back();
+    bounded_removal();
+    restored_boot_timing();
     alternating_grades();
+    continuous_sampling_and_long_end();
     automatic_wear_cycle();
     removal_noise();
     desk_return();

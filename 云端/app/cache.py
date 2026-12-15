@@ -11,6 +11,35 @@ logger = logging.getLogger(__name__)
 
 RETRY_INTERVAL_S = 60
 
+_ACK_QUEUE_HEAD = """
+if redis.call('LINDEX', KEYS[1], 0) == ARGV[1] then
+    redis.call('LPOP', KEYS[1])
+    return 1
+end
+return 0
+"""
+
+_UPDATE_DEVICE_STATE = """
+local ts = tonumber(ARGV[1])
+local online_ts = tonumber(redis.call('GET', KEYS[1])) or -1
+if ts > online_ts then
+    redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+end
+local session_ts = tonumber(redis.call('HGET', KEYS[2], 'latest_ts')) or -1
+if ARGV[3] == 'baseline' or ts <= session_ts then
+    return 1
+end
+if ARGV[3] == 'closed' then
+    redis.call('HDEL', KEYS[2], 'session_id', 'bad_duration_s', 'started_at')
+else
+    redis.call('HSET', KEYS[2], 'session_id', ARGV[4],
+        'bad_duration_s', ARGV[5], 'started_at', ARGV[6])
+end
+redis.call('HSET', KEYS[2], 'latest_ts', ARGV[1])
+redis.call('EXPIRE', KEYS[2], ARGV[7])
+return 1
+"""
+
 
 def _redacted_url(url: str) -> str:
     """日志里只保留 scheme/host/port/path，绝不输出 userinfo（密码）。"""
@@ -108,6 +137,22 @@ class RedisCompat:
 
     def lpop(self, key: str) -> Optional[str]:
         return self._run(lambda c: c.lpop(key))
+
+    def queue_head(self, key: str) -> Optional[bytes]:
+        # Preserve malformed legacy bytes for quarantine; the general cache decodes text.
+        return self._run(lambda c: c.execute_command("LINDEX", key, 0, NEVER_DECODE=True))
+
+    def ack_queue_head(self, key: str, raw: bytes) -> bool:
+        return bool(self._run(lambda c: c.eval(_ACK_QUEUE_HEAD, 1, key, raw), default=False))
+
+    def update_device_state(
+        self, device_id: str, ts: int, online_ttl: int, session_ttl: int,
+        session_mode: str, session_id: str, bad_s: int, started_at: str,
+    ) -> bool:
+        return bool(self._run(lambda c: c.eval(
+            _UPDATE_DEVICE_STATE, 2, f"dev:online:{device_id}", f"sess:cur:{device_id}",
+            ts, online_ttl, session_mode, session_id, bad_s, started_at, session_ttl,
+        ), default=False))
 
     def get_json(self, key: str) -> Any:
         raw = self.get(key)

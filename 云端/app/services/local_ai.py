@@ -73,6 +73,9 @@ def candidates(rows, now):
                 boundary = (before["ts"] - start) // 1800
                 if (after["ts"] - start) // 1800 > boundary:
                     yield "session", start, after["ts"] + 1, f"wear-{boundary + 1}"
+        elif summary(segment, start, last["ts"] + 1)["wear_s"] >= 300:
+            # A long gap closes the preceding segment even without an explicit class 3.
+            yield "session", start, last["ts"] + 1, "completed"
 
         previous_bad = False
         for row in segment:
@@ -124,6 +127,15 @@ class LocalAI:
                 (device, start, end),
             ).fetchall()
 
+    def latest(self, device):
+        with closing(sqlite3.connect(self.source.as_uri() + "?mode=ro", uri=True)) as db:
+            db.row_factory = sqlite3.Row
+            return db.execute(
+                """SELECT ts, posture_class, fw_ver, battery FROM posture_event
+                WHERE device_id=? ORDER BY ts DESC LIMIT 1""",
+                (device,),
+            ).fetchone()
+
     def reports(self, device, now):
         with closing(self.connect_store(readonly=True)) as db:
             return [self.visible(payload, created, now) for payload, created in db.execute(
@@ -139,9 +151,8 @@ class LocalAI:
 
     def analyze(self, device, kind, start, end, now, *, trigger=None, rows=None):
         if rows is None:
-            rows = self.rows(device, start, end)
-        else:
-            rows = [r for r in rows if start <= r["ts"] < end]
+            rows = self.rows(device, start - GAP_S, end + GAP_S)
+        window_rows = [r for r in rows if start <= r["ts"] < end]
         metrics = summary(rows, start, end)
         result = {
             "kind": kind, "start_ts": start, "end_ts": end,
@@ -158,15 +169,15 @@ class LocalAI:
         }
         if kind == "anomaly":
             result["review"]["anomaly_ts"] = int(trigger) if trigger is not None else next(
-                (row["ts"] for row in rows if row["trigger_type"] != 3 and
+                (row["ts"] for row in window_rows if row["trigger_type"] != 3 and
                  row["posture_class"] in BAD_CLASSES and row["bad_duration_s"] > 0), None,
             )
         mode = "off" if self.mode == "deepseek" and trigger and not self.automatic_model else self.mode
         firmware = self.verified_firmware
         verified = bool(
-            firmware and rows and all(r["fw_ver"] in firmware and not any(
+            firmware and window_rows and all(r["fw_ver"] in firmware and not any(
                 tag in r["fw_ver"].lower() for tag in ("bench", "mock", "demo", "sim", "test", "fixture", "synthetic")
-            ) for r in rows)
+            ) for r in window_rows)
         )
         will_call = bool(mode == "deepseek" and verified and metrics["event_count"]
                          and os.environ.get("LOCAL_AI_DEEPSEEK_KEY"))
@@ -174,14 +185,19 @@ class LocalAI:
                   os.environ.get("LOCAL_AI_DEEPSEEK_MODEL") if mode == "deepseek" else None,
                   verified, will_call, metrics]
         input_id = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
-        auto_id = hashlib.sha256(json.dumps([device, kind, start, trigger]).encode()).hexdigest() if trigger else None
-        report_id = hashlib.sha256(f"{input_id}:{auto_id}".encode()).hexdigest() if auto_id else input_id
+        evidence = [[
+            row["ts"], row["posture_class"], row["trigger_type"], row["session_id"],
+            row["bad_duration_s"], row["pitch"], row["fw_ver"],
+        ] for row in window_rows]
+        identity = json.dumps([3, input_id, trigger, evidence], sort_keys=True)
+        report_id = hashlib.sha256(identity.encode()).hexdigest()
+        auto_id = report_id if trigger else None
         result["id"] = report_id
         result["model_requested"] = will_call
         with closing(self.connect_store()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             existing = db.execute(
-                "SELECT payload, created FROM runs WHERE id=? OR auto_id=?", (report_id, auto_id)
+                "SELECT payload, created FROM runs WHERE id=?", (report_id,)
             ).fetchone()
             if existing:
                 return self.visible(*existing, now)

@@ -1,4 +1,4 @@
-#include <assert.h>
+#include "test_check.h"
 #include <math.h>
 #include <stdio.h>
 #include "posture.h"

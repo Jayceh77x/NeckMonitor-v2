@@ -45,6 +45,29 @@ class OfflineComparisonTests(unittest.TestCase):
                                          preview["fingerprint"])["cache_hit"])
             provider.assert_called_once()
 
+    def test_recording_group_cannot_cross_train_and_verify(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            for index in (1, 2):
+                write_session(base / f"same-recording-{index}.csv", index)
+            manifest = base / "manifest.json"
+            manifest.write_text(json.dumps([
+                {
+                    "source": "same-recording-1.csv", "recording_group": "recording-A",
+                    "partition": "train", "source_kind": "synthetic_fixture",
+                },
+                {
+                    "source": "same-recording-2.csv", "recording_group": "recording-A",
+                    "partition": "verify", "source_kind": "synthetic_fixture",
+                },
+            ]), encoding="utf-8")
+            rejected = subprocess.run([
+                sys.executable, str(Path(__file__).with_name("offline_comparison.py")),
+                str(manifest), str(base / "out"), "--mock",
+            ], text=True, capture_output=True)
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn("Recording group", rejected.stderr)
+
     def test_import_fixture_label_metrics_holdout_and_cache(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)

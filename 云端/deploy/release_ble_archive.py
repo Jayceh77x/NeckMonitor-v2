@@ -125,7 +125,8 @@ except BaseException:
     raise
 print(json.dumps({"backup":str(backup),"ecs_received_utc":now.isoformat(timespec="seconds"),
                   "digest":digest,"official_http":http_status,"provider_status":advice["status"],
-                  "authorized":200,"unauthorized":401,"public":404,"series_points":len(series),
+                  "authorized":200,"unauthorized":401,"loopback_host_simulation":404,
+                  "public":"not_tested","series_points":len(series),
                   "template_sha":hashlib.sha256(content).hexdigest(),"openapi_paths":len(before_paths)},ensure_ascii=False))
 """
 
@@ -134,6 +135,8 @@ def prepare(path, anchor_lines, expected_archive):
     archive = analyze_archive(path, anchor_lines)
     if archive["csv_sha256"] != expected_archive:
         raise ValueError("Archive does not match the approved BLE recording")
+    if not archive.get("quality", {}).get("publishable"):
+        raise ValueError("Archive quality gate failed; partial or lossy evidence cannot be published")
     buckets = defaultdict(list)
     for point in archive["analysis"]["points"]:
         buckets[int(point["t"])].append(point)

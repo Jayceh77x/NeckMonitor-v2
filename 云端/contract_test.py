@@ -1,35 +1,32 @@
 """契约一致性测试：从接口契约 §3.2–3.6 抽取 JSON 样例，逐字段断言后端响应。
 
 数据来源：`文档/华为ICT创新赛_接口契约.md`（v1.4）。
-样例抽不出来时使用文件末尾 FALLBACK，并注明契约行号。
+契约样例缺失时中止。
 运行：cd 云端 && python contract_test.py（加 --real 走真 MySQL/Redis 的 *_test 库）
 """
 import json
 import os
 import re
 import sys
-import tempfile
 from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8")
 
-from test_env import install_loopback_fallback, setup_real_stack
+from test_env import isolate_runtime, install_loopback_fallback, setup_real_stack
 
 install_loopback_fallback()
+_sandbox = isolate_runtime()
 REAL_STACK = setup_real_stack()
 
-if not REAL_STACK:
-    _db = os.path.join(tempfile.gettempdir(), "neck_contract.db")
-    if os.path.exists(_db):
-        os.remove(_db)
-    os.environ["DATABASE_URL"] = "sqlite:///" + _db.replace("\\", "/")
-    os.environ["REDIS_URL"] = "redis://127.0.0.1:1/0"
-print("数据栈：", "真 MySQL/Redis（*_test 库 + Redis db1）" if REAL_STACK else "sqlite + 死端口 Redis（降级路径）")
+print("数据栈：", "真 MySQL/Redis（*_test 库 + 独立 Redis）" if REAL_STACK else "sqlite + 死端口 Redis（降级路径）")
 
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.db import engine
+import atexit
+atexit.register(engine.dispose)
 from app.services.stats import risk_level_of
 
 CONTRACT_PATH = Path(__file__).resolve().parents[1] / "文档" / "华为ICT创新赛_接口契约.md"
@@ -38,53 +35,6 @@ DEVICE_ID = "CONTRACT-DEV"
 
 PASSED = []
 FAILED = []
-
-FALLBACK = {
-    "3.2": (
-        {
-            "date": "",
-            "bad_total_s": 0,
-            "session_cnt": 0,
-            "worst_hour": 0,
-            "risk_level": 0,
-            "hourly": [{"hour": 0, "bad_s": 0}],
-        },
-        "契约 §3.2（约 214–226 行）",
-    ),
-    "3.3": (
-        {
-            "days": 0,
-            "series": [{"date": "", "bad_total_s": 0, "risk_level": 0}],
-            "baseline": {"bad_total_s_mean": 0, "bad_total_s_std": 0},
-            "trend": "",
-        },
-        "契约 §3.3（约 236–246 行）",
-    ),
-    "3.4": (
-        {
-            "advice_id": 0,
-            "issued_at": "",
-            "advice_type": "",
-            "content": "",
-            "evidence": {"worst_hour": 0, "baseline_deviation_pct": 0.0},
-            "eval_window_days": 0,
-            "effect_pct": None,
-        },
-        "契约 §3.4（约 254–267 行）",
-    ),
-    "3.5": ({"helpful": True, "note": ""}, "契约 §3.5（约 273–277 行）"),
-    "3.6": (
-        {
-            "device_id": "",
-            "online": True,
-            "battery": 0,
-            "fw_ver": "",
-            "last_seen": "",
-        },
-        "契约 §3.6（约 284–292 行）",
-    ),
-}
-
 
 def record(name, cond, detail=""):
     (PASSED if cond else FAILED).append(name)
@@ -139,7 +89,7 @@ def check_object(label, expected, actual):
             if not isinstance(val, list):
                 record(path, False, f"期望 list，实际 {kind_name(val)}")
                 continue
-            record(path, True, f"list[{len(val)}]")
+            record(path, not exp or bool(val), f"list[{len(val)}]")
             if exp:
                 for i, item in enumerate(val):
                     check_object(f"{path}[{i}]", exp[0], item)
@@ -192,8 +142,7 @@ samples = {}
 for num in ("3.2", "3.3", "3.4", "3.5", "3.6"):
     payload, source = extract_json(text, num)
     if payload is None:
-        payload, source = FALLBACK[num]
-        print(f"注意  契约 §{num} 样例抽取失败，使用硬编码期望（来源：{source}）")
+        raise RuntimeError(f"契约 §{num} 样例抽取失败")
     else:
         print(f"提取  契约 §{num} 样例（来源：{source}）")
     samples[num] = payload
@@ -298,6 +247,20 @@ with TestClient(app) as client:
     r = client.post(f"/api/v1/advice/{advice_id}/feedback", json={"feedback_helpful": 0, "feedback_note": "旧字段"})
     record("§3.5 旧字段 {feedback_helpful, feedback_note} 仍被接受", r.status_code == 200 and r.json().get("code") == 0, r.text[:80])
 
+    # Report fixtures intentionally use fixed hours. Seed one fresh baseline
+    # separately so live metadata never depends on when this suite runs.
+    seeded_timestamps = {seed[1] for seed in seed_events}
+    status_ts = int(datetime.now(CST).timestamp())
+    while status_ts in seeded_timestamps or status_ts in {ts_at(0, 16), ts_at(0, 20)}:
+        status_ts -= 1
+    r = client.post("/api/v1/events", json={
+        "device_id": DEVICE_ID,
+        "ts": status_ts,
+        "battery": 77,
+        "fw_ver": "0.1.0",
+        "trigger": 3,
+    })
+    assert r.status_code == 200 and r.json().get("code") == 0, r.text
     status_path = api_path(status_tpl)
     r = client.get(status_path)
     record("§3.6 GET /device/{id}/status 返回 HTTP 200", r.status_code == 200, r.text[:80])

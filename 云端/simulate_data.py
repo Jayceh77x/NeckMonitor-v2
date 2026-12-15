@@ -6,7 +6,7 @@
 - 不良占比随天数线性改善（35% → ~13%），使 trend=improving、effect_pct 为正
 - 第 7 天签发一条建议（created_at=7 天前），下次 GET /advice 触发 effect_pct 回填
 
-写入 .env 指定的正式库（device_id=sim-001，与真机 neck-001 隔离）。
+仅写入临时库，退出清理。
 运行：cd 云端 && python simulate_data.py
 """
 import random
@@ -16,17 +16,20 @@ from datetime import date, datetime, time as dtime, timedelta, timezone
 
 sys.stdout.reconfigure(encoding="utf-8")
 
-from test_env import install_loopback_fallback
+from test_env import isolate_runtime, install_loopback_fallback
 
 install_loopback_fallback()
+_sandbox = isolate_runtime()
 
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select
+from sqlalchemy import select
 
-from app.cache import get_redis
 from app.db import SessionLocal
 from app.main import app
-from app.models import Advice, DailyStat, Device, PostureEvent
+from app.db import engine
+import atexit
+atexit.register(engine.dispose)
+from app.models import Advice
 
 
 CST = timezone(timedelta(hours=8))
@@ -101,20 +104,6 @@ def _evt(session_id: str, ts: int, cls: int, bad: int, trigger: int) -> dict:
     }
 
 
-def reset_sim_data():
-    with SessionLocal() as db:
-        db.execute(delete(PostureEvent).where(PostureEvent.device_id == DEVICE_ID))
-        db.execute(delete(Advice).where(Advice.device_id == DEVICE_ID))
-        db.execute(delete(DailyStat).where(DailyStat.device_id == DEVICE_ID))
-        db.execute(delete(Device).where(Device.device_id == DEVICE_ID))
-        db.commit()
-    r = get_redis()
-    r.delete_pattern(f"dedup:evt:{DEVICE_ID}:*")
-    r.delete_pattern(f"cache:report:daily:{DEVICE_ID}:*")
-    r.delete(f"sess:cur:{DEVICE_ID}")
-    r.delete(f"dev:online:{DEVICE_ID}")
-
-
 def seed_old_advice():
     issued = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=7)
     with SessionLocal() as db:
@@ -129,7 +118,6 @@ def seed_old_advice():
 
 
 def main():
-    reset_sim_data()
     events = build_events()
     t0 = time.time()
     with TestClient(app) as client:
@@ -147,6 +135,8 @@ def main():
         elapsed = time.time() - t0
         print(f"落库 {sent}/{len(events)} 条（被去重 {deduped} 条），耗时 {elapsed:.1f}s（吞吐 {sent / elapsed:.0f} 条/s）")
 
+        if sent != len(events):
+            raise RuntimeError("模拟数据未全部写入")
         seed_old_advice()
         client.get(f"/api/v1/advice?device_id={DEVICE_ID}")
 

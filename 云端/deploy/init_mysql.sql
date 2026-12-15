@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS app_user (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS device (
-  device_id    VARCHAR(64) PRIMARY KEY,
+  device_id    VARCHAR(64) COLLATE utf8mb4_0900_bin PRIMARY KEY,
   user_id      BIGINT,
   product_id   VARCHAR(64),
   fw_ver       VARCHAR(32),
@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS device (
 
 CREATE TABLE IF NOT EXISTS posture_event (
   id             BIGINT PRIMARY KEY AUTO_INCREMENT,
-  device_id      VARCHAR(64) NOT NULL,
+  device_id      VARCHAR(64) COLLATE utf8mb4_0900_bin NOT NULL,
   session_id     VARCHAR(12) NULL,
   ts             INT NOT NULL,
   posture_class  SMALLINT NULL,
@@ -36,12 +36,15 @@ CREATE TABLE IF NOT EXISTS posture_event (
   fw_ver         VARCHAR(32) NULL,
   trigger_type   SMALLINT NOT NULL,
   created_at     DATETIME,
-  KEY ix_posture_event_device_ts (device_id, ts)
+  KEY ix_posture_event_device_ts (device_id, ts),
+  KEY ix_posture_event_device_session_ts (device_id, session_id, ts),
+  KEY ix_posture_event_ts_device (ts, device_id),
+  UNIQUE KEY uq_posture_event_device_ts (device_id, ts)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS daily_stat (
   id         BIGINT PRIMARY KEY AUTO_INCREMENT,
-  device_id  VARCHAR(64) NOT NULL,
+  device_id  VARCHAR(64) COLLATE utf8mb4_0900_bin NOT NULL,
   stat_date  DATE NOT NULL,
   total_s    INT NOT NULL DEFAULT 0,
   bad_s      INT NOT NULL DEFAULT 0,
@@ -54,7 +57,7 @@ CREATE TABLE IF NOT EXISTS daily_stat (
 
 CREATE TABLE IF NOT EXISTS advice (
   id               BIGINT PRIMARY KEY AUTO_INCREMENT,
-  device_id        VARCHAR(64) NOT NULL,
+  device_id        VARCHAR(64) COLLATE utf8mb4_0900_bin NOT NULL,
   advice_text      VARCHAR(512) NOT NULL,
   level            INT NOT NULL DEFAULT 0,
   effect_pct       INT NULL,
@@ -65,16 +68,4 @@ CREATE TABLE IF NOT EXISTS advice (
   KEY ix_advice_device (device_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- posture_event 唯一约束（幂等：已存在则执行 SELECT 1 占位，不重复 ADD）
-SET @idx := (
-  SELECT COUNT(*) FROM information_schema.statistics
-  WHERE table_schema = 'neckmon'
-    AND table_name = 'posture_event'
-    AND index_name = 'uq_posture_event_device_ts'
-);
-SET @ddl := IF(@idx = 0,
-  'ALTER TABLE posture_event ADD UNIQUE KEY uq_posture_event_device_ts (device_id, ts)',
-  'SELECT 1');
-PREPARE stmt FROM @ddl;
-EXECUTE stmt;
-DEALLOCATE PREPARE stmt;
+-- 已有表由 migrate_001_event_identity.py 升级，IF NOT EXISTS 仅用于初始化。

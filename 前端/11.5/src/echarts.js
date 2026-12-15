@@ -13,14 +13,18 @@ import { BarChart, LineChart } from 'echarts/charts'
 import {
   GridComponent,
   TooltipComponent,
-  // ↓ 基线参考线（markLine）依赖这个组件，缺了它 setOption 不报错但画不出来
-  MarkLineComponent
+  // 基线参考线与异常点均须显式注册，缺失时 ECharts 会静默不绘制
+  MarkLineComponent,
+  MarkPointComponent
 } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 
 // 不注册 AxisPointerComponent：TooltipComponent 的 install 内部已经装了 axisPointer，
 // 重复注册是幂等的，但省掉这行能少带一点模块。
-echarts.use([BarChart, LineChart, GridComponent, TooltipComponent, MarkLineComponent, CanvasRenderer])
+echarts.use([
+  BarChart, LineChart, GridComponent, TooltipComponent,
+  MarkLineComponent, MarkPointComponent, CanvasRenderer
+])
 
 /**
  * 统一的 init 封装

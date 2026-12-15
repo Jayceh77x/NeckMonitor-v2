@@ -1,26 +1,23 @@
 import os
 import sys
-import tempfile
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 sys.stdout.reconfigure(encoding="utf-8")
 
-from test_env import install_loopback_fallback, setup_real_stack
+from test_env import isolate_runtime, install_loopback_fallback, setup_real_stack
 
 install_loopback_fallback()
+_sandbox = isolate_runtime()
 REAL_STACK = setup_real_stack()
 
-if not REAL_STACK:
-    _smoke_db = os.path.join(tempfile.gettempdir(), "neck_smoke.db")
-    if os.path.exists(_smoke_db):
-        os.remove(_smoke_db)
-    os.environ["DATABASE_URL"] = "sqlite:///" + _smoke_db.replace(chr(92), "/")
-    os.environ["REDIS_URL"] = "redis://127.0.0.1:1/0"
-print("数据栈：", "真 MySQL/Redis（*_test 库 + Redis db1）" if REAL_STACK else "sqlite + 死端口 Redis（降级路径）")
+print("数据栈：", "真 MySQL/Redis（*_test 库 + 独立 Redis）" if REAL_STACK else "sqlite + 死端口 Redis（降级路径）")
 
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.db import engine
+import atexit
+atexit.register(engine.dispose)
 from app.services.stats import day_bounds, today_cst
 
 PASSED = []
@@ -54,11 +51,12 @@ with TestClient(app) as client:
 
     # Several fixtures add offsets and are queried as today's report.
     ts = day_bounds(today_cst())[0] + 12 * 3600
+    event_time = datetime.fromtimestamp(ts, timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     push_body = {
         "resource": "device.property",
         "event": "report",
-        "event_time": "20261105T080000Z",
-        "event_time_ms": 1793865600123,
+        "event_time": event_time,
+        "event_time_ms": ts * 1_000,
         "request_id": "req-1",
         "notify_data": {
             "header": {
@@ -71,7 +69,7 @@ with TestClient(app) as client:
                 "services": [
                     {
                         "service_id": "posture",
-                        "event_time": "20261105T080000Z",
+                        "event_time": event_time,
                         "properties": {
                             "ts": ts,
                             "session_id": "a1b2c3d4e5f6",
@@ -101,8 +99,8 @@ with TestClient(app) as client:
 
     r = client.get("/api/v1/report/daily?device_id=DEV001")
     d = r.json()["data"]
-    check("推送后日报按真实时长口径", d["total_s"] == 60 and d["bad_s"] in (15, 30) and d["bad_ratio"] in (0.25, 0.5),
-          f"total_s={d['total_s']} bad_s={d['bad_s']} ratio={d['bad_ratio']}（Redis 降级时重复推送不去重，bad_s 翻倍属预期）")
+    check("推送后日报按真实时长口径", d["total_s"] == 60 and d["bad_s"] == 15 and d["bad_ratio"] == 0.25 and d["event_count"] == 1,
+          f"total_s={d['total_s']} bad_s={d['bad_s']} ratio={d['bad_ratio']}")
 
     r = client.post("/api/v1/events", json={
         "device_id": "DEV002",
@@ -259,9 +257,8 @@ with TestClient(app) as client:
     from app.models import PostureEvent as _PostureEvent
     from app.services.ingest import _spool_append, _spool_path, drain_spool
 
-    _settings.event_spool_path = os.path.join(tempfile.gettempdir(), "neck_smoke_spool.jsonl")
-    if os.path.exists(_settings.event_spool_path):
-        os.remove(_settings.event_spool_path)
+    with _SessionLocal() as db:
+        check("非法属性没有落库", not db.query(_PostureEvent).filter_by(device_id="DEV008").count())
     _spool_append({
         "device_id": "SPOOL001", "product_id": None, "ts": ts + 1000,
         "session_id": "ffffffffff01", "posture_class": 1, "bad_duration_s": 20,
@@ -278,11 +275,11 @@ with TestClient(app) as client:
 
     baseline_today = today_cst()
     baseline_cases = (
-        ("BASELINE-COLD", [(1, 1000, 0), (3, 1600, 10)], 20, 0.0, False),
-        ("BASELINE-HIGH", [(1, 1000, 0), (3, 1600, 10), (14, 2200, 20)], 20, 100.0, True),
-        ("BASELINE-LOW", [(1, 1000, 0), (3, 1600, 10), (14, 2200, 20)], 5, -50.0, False),
+        ("BASELINE-COLD", [(1, 1000, 0), (3, 1600, 10)], 20, "33.33%"),
+        ("BASELINE-HIGH", [(1, 1000, 0), (3, 1600, 10), (14, 2200, 20)], 20, "33.33%"),
+        ("BASELINE-LOW", [(1, 1000, 0), (3, 1600, 10), (14, 2200, 20)], 5, "8.33%"),
     )
-    for device_id, history, current_bad_s, deviation, should_remind in baseline_cases:
+    for device_id, history, current_bad_s, ratio_text in baseline_cases:
         advice_path = f"/api/v1/advice?device_id={device_id}"
         empty_advice = client.get(advice_path).json()["data"]
         current_pitch = 2600 if current_bad_s == 20 else 2000
@@ -290,18 +287,20 @@ with TestClient(app) as client:
         for days_ago, pitch, bad_s in events:
             day_start, _ = day_bounds(baseline_today - timedelta(days=days_ago))
             response = client.post("/api/v1/events", json={
-                "device_id": device_id, "ts": day_start + 60, "session_id": "a1b2c3d4e5f6",
+                "device_id": device_id, "ts": day_start + 60, "session_id": f"{days_ago:012x}",
                 "posture_class": 1 if bad_s else 0, "pitch": pitch, "bad_duration_s": bad_s,
+                "roll": 0, "motion_var": 0, "battery": 90, "fw_ver": "1.0.0", "trigger": 2,
             })
             assert response.json()["code"] == 0, response.text
         result = client.get(advice_path).json()["data"]
         check(
-            f"个人基线 {device_id}",
+            f"今日建议使用当前已记录窗口 {device_id}",
             result["advice_id"] == empty_advice["advice_id"]
-            and result["content"] != empty_advice["content"]
-            and result["evidence"]["baseline_deviation_pct"] == deviation
-            and ("高于个人近期参考线 22.0°" in result["content"]) == should_remind,
-            f"偏离 {result['evidence']['baseline_deviation_pct']}%",
+            and ratio_text in result["content"]
+            and "暂不与历史完整日比较" in result["content"]
+            and "高于个人近期参考线" not in result["content"]
+            and result["evidence"]["baseline_deviation_pct"] == 0.0,
+            result["content"],
         )
 
     r = client.get("/openapi.json")

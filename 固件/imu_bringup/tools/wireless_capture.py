@@ -243,6 +243,33 @@ def save_record(info, raw, orientation, code, events=None, root=ROOT):
         events = {}
     if events and events.get("rid") != info.rid:
         raise ValueError("动作标记属于另一份录制")
+    guide_stop = events.get("guide_stop")
+    if (guide_stop is not None and
+            (type(guide_stop) not in (int, float) or not math.isfinite(guide_stop) or
+             not 0 <= guide_stop <= 150)):
+        raise ValueError("实际引导结束时刻异常")
+    issues = []
+    if info.state != "saved":
+        issues.append("partial")
+    if info.drops:
+        issues.append("drops")
+    if max(intervals, default=0) > 75:
+        issues.append("sample_gap")
+    if relative[0] > .075:
+        issues.append("late_start")
+    if relative[-1] < 149.925:
+        issues.append("short_record")
+    if guide_stop is not None and guide_stop < 150:
+        issues.append("guide_stopped")
+        faults.append("引导提前停止，后续计划动作不能作为已执行动作")
+    quality = {
+        "complete": not issues,
+        "publishable": not issues,
+        "issues": issues,
+        "time_origin": "recording_start_us",
+        "first_frame_offset_s": round(relative[0], 6),
+        "guide_stop": guide_stop,
+    }
     first = datetime.fromtimestamp((info.wall_ms + relative[0] * 1000) / 1000, BEIJING).isoformat(timespec="milliseconds") if info.wall_ms else "未知"
     text = [
         f"设备代号 {code}    录制格式 NM1（不含固件版本，请另记）    记录 {info.rid}",
@@ -260,13 +287,18 @@ def save_record(info, raw, orientation, code, events=None, root=ROOT):
         "校正后三轴角速度单位 °/s，acc_norm_g 单位 g。三个标志位为 0 或 1。",
         "NM1 不含云端分类和时长。请以同次 IoTDA 上报为准，battery=255 表示未测量。",
         "数据来自板载 Flash，由蓝牙取回。采集日志为板端数据还原，未采集 USB 原始串口日志。",
+        f"质量门 {'通过' if quality['publishable'] else '需复核'}    原因 {','.join(issues) or '无'}",
     ]
-    parts = ["时间以录制倒计时结束为 0 秒，CSV 行号包含首尾。", "计划提示区间（不能代替实际动作标记）"]
-    phases = events.get("phases", PHASES)
+    parts = ["时间以录制倒计时结束为 0 秒，CSV 行号包含首尾。",
+             "实际提示区间（仍不能代替实际动作标记）" if events.get("cues")
+             else "计划提示区间（不能代替实际动作标记）"]
+    schedule_end = guide_stop if guide_stop is not None else 150
+    phases = events.get("cues") or events.get("phases", PHASES)
+    phases = [phase for phase in phases if 0 <= phase[0] < schedule_end]
     if events.get("plan"):
         text.append("引导方案 " + events["plan"])
     if events.get("guided"):
-        for (sec, name), (end, _) in zip(phases, (*phases[1:], (150, ""))):
+        for (sec, name), (end, _) in zip(phases, (*phases[1:], (schedule_end, ""))):
             a, b = bisect_left(relative, sec), bisect_left(relative, end)
             span = f"CSV {a+2}–{b+1} 行" if a < b else "无样本"
             parts.append(f"{name}\t{sec}–{end} s\t{span}")
@@ -287,16 +319,16 @@ def save_record(info, raw, orientation, code, events=None, root=ROOT):
     (folder / "动作时间表.txt").write_text("\n".join(parts) + "\n", encoding="utf-8")
     if events.get("cues"):
         import csv
-        cues = events["cues"]
+        cues = [cue for cue in events["cues"] if 0 <= cue[0] < schedule_end]
         with (folder / "提示区间.csv").open("w", encoding="utf-8-sig", newline="") as file:
             writer = csv.writer(file)
             writer.writerow(["引导方案", "提示动作", "显示秒", "结束秒_不含", "CSV首行", "CSV末行", "标注性质"])
-            for (sec, name), (end, _) in zip(cues, (*cues[1:], (150, ""))):
+            for (sec, name), (end, _) in zip(cues, (*cues[1:], (schedule_end, ""))):
                 a, b = bisect_left(relative, sec), bisect_left(relative, end)
                 writer.writerow([events["plan"], name, sec, end, a+2 if a < b else "",
                                  b+1 if a < b else "", "仅提示，待核实"])
     (folder / "无线采集.log").write_text("\n".join(text + ["--- 采样帧 ---", CSV_HEADER] + rows) + "\n", encoding="utf-8")
-    manifest = dict(info.__dict__, sha256=hashlib.sha256(raw).hexdigest(), events=events)
+    manifest = dict(info.__dict__, sha256=hashlib.sha256(raw).hexdigest(), events=events, quality=quality)
     (folder / "verified.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return folder
 

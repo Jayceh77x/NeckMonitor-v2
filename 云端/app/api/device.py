@@ -1,9 +1,10 @@
 from datetime import timedelta, timezone
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Request
 from sqlalchemy import select
 
 from app.api.deps import ApiResponse, ok
+from app.api.security import require_device_access
 from app.cache import get_redis
 from app.models import Device, PostureEvent
 from app.schemas import DeviceStatusData, Resp, SessionInfo
@@ -19,7 +20,9 @@ CST = timezone(timedelta(hours=8))
     description="在线判定读 Redis dev:online:{device_id}；当前会话读 sess:cur:{device_id}；同时返回库内最近一次上报的基础信息。",
     response_model=Resp[DeviceStatusData],
 )
-def device_status(device_id: str = Path(..., description="设备 ID"), resp: ApiResponse = Depends()):
+def device_status(request: Request, device_id: str = Path(..., description="设备 ID"),
+                  resp: ApiResponse = Depends()):
+    require_device_access(request, device_id)
     r = get_redis()
     online = r.get(f"dev:online:{device_id}") is not None
 
@@ -33,7 +36,7 @@ def device_status(device_id: str = Path(..., description="设备 ID"), resp: Api
 
     sess_raw = r.hget_all(f"sess:cur:{device_id}")
     session = None
-    if sess_raw:
+    if sess_raw.get("session_id"):
         bad_s = sess_raw.get("bad_duration_s")
         session = SessionInfo(
             session_id=sess_raw.get("session_id"),

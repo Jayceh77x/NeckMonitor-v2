@@ -1,3 +1,5 @@
+import json
+
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -27,8 +29,31 @@ class Settings(BaseSettings):
     session_review_evidence_dir: str = ""
     event_spool_path: str = "./queue_events.jsonl"
     queue_replay_interval_s: int = 60
+    queue_spool_max_bytes: int = 64 * 1024 * 1024
+    queue_spool_min_free_bytes: int = 64 * 1024 * 1024
 
     cors_origins: str = "*"
+    api_device_tokens: SecretStr = SecretStr("")
+    api_group_token: SecretStr = SecretStr("")
+    iotda_callback_token: SecretStr = SecretStr("")
+    iotda_allowed_devices: str = ""
+    api_manual_events_enabled: bool = False
+
+    @property
+    def production(self) -> bool:
+        return self.env.lower() not in {"dev", "test"}
+
+    def device_tokens(self) -> dict[str, list[str]]:
+        try:
+            grants = json.loads(self.api_device_tokens.get_secret_value())
+        except ValueError:
+            return {}
+        if not isinstance(grants, dict):
+            return {}
+        return {
+            token: ids for token, ids in grants.items()
+            if isinstance(ids, list) and all(isinstance(item, str) for item in ids)
+        }
 
 
 settings = Settings()

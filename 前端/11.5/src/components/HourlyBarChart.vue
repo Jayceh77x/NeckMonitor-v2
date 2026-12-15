@@ -5,7 +5,7 @@ import { formatDuration } from '../utils/format'
 
 const props = defineProps({
   hourly: { type: Array, required: true },
-  // 契约 data.worst_hour，用于高亮最差时段；缺省时从 hourly 自行取最大值
+  // 只高亮契约明确给出的 worst_hour；null 表示没有可确认的最差时段
   worstHour: { type: Number, default: null }
 })
 
@@ -36,7 +36,7 @@ function pickInterval(count, width) {
 
 function renderChart() {
   const el = chartEl.value
-  if (!el) return
+  if (!el || el.clientWidth === 0 || el.clientHeight === 0) return
   if (!chart) chart = initChart(el)
   if (!chart) return
 
@@ -53,13 +53,7 @@ function renderChart() {
   const rows = Array.from({ length: 24 }, (_, h) => ({ hour: h, bad_s: byHour.get(h) || 0 }))
   const hours = rows.map((d) => String(d.hour))
   const seconds = rows.map((d) => d.bad_s)
-
-  // 最差时段：优先用契约字段，没有就从数据里找
-  let worst = props.worstHour
-  if (worst == null && rows.length) {
-    worst = rows.reduce((a, b) => (b.bad_s > a.bad_s ? b : a)).hour
-  }
-  const worstIndex = rows.findIndex((d) => d.hour === worst)
+  const worstIndex = rows.findIndex((d) => d.hour === props.worstHour)
 
   chart.setOption(
     {
@@ -130,13 +124,11 @@ function scheduleRender() {
 onMounted(async () => {
   await nextTick()
   scheduleRender()
-  // 用 ResizeObserver 替代 window.resize：侧栏展开、旋转屏、容器变化都能响应。
-  // 注意要过滤 0 尺寸——切到群体视图时本组件被 v-show 隐藏，
-  // 容器变成 0×0，此时 resize() 会把画布压成 0，切回来还得再等一次重绘。
+  // 仅在容器有尺寸时 resize；初次隐藏后恢复时还需完成初始化与重绘。
   if (typeof ResizeObserver !== 'undefined' && chartEl.value) {
     ro = new ResizeObserver((entries) => {
       const box = entries[0]?.contentRect
-      if (box && box.width > 0 && box.height > 0) chart && chart.resize()
+      if (box && box.width > 0 && box.height > 0) handleResize()
     })
     ro.observe(chartEl.value)
   } else {
@@ -145,7 +137,14 @@ onMounted(async () => {
 })
 
 function handleResize() {
-  chart && chart.resize()
+  const el = chartEl.value
+  if (!el || el.clientWidth === 0 || el.clientHeight === 0) return
+  if (!chart) {
+    renderChart()
+    return
+  }
+  chart.resize()
+  renderChart()
 }
 
 watch(
@@ -162,7 +161,7 @@ onBeforeUnmount(() => {
 })
 
 // 供父组件在切回本页时强制重绘
-defineExpose({ resize: () => chart && chart.resize() })
+defineExpose({ resize: handleResize })
 </script>
 
 <template>

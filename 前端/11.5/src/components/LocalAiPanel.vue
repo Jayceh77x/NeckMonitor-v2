@@ -1,10 +1,14 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { createLocalAiApi, DEPLOYED_DASHBOARD, LOCAL_AI_SOURCE_LABEL } from '../api'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { createLocalAiApi, DEPLOYED_DASHBOARD, DEVICE_ID, LOCAL_AI_SOURCE_LABEL } from '../api'
 
-const props = defineProps({ reportDate: String })
+const props = defineProps({
+  reportDate: String,
+  active: { type: Boolean, default: true }
+})
 const emit = defineEmits(['anomaly-dates'])
 const api = createLocalAiApi()
+const showVerifiedWindow = computed(() => DEPLOYED_DASHBOARD && DEVICE_ID === 'neck-001')
 const verifiedWindow = {
   start: '2026-12-14T00:29:56',
   end: '2026-12-14T00:30:35',
@@ -134,14 +138,40 @@ function fillVerifiedWindow() {
   end.value = verifiedWindow.end
 }
 
-onMounted(() => {
+let mounted = false
+function canReadVisible() {
+  return props.active !== false && globalThis.document?.visibilityState !== 'hidden'
+}
+
+function readAllWhenVisible() {
+  if (disposed || !canReadVisible()) return
   readReports()
   readBaseline()
-  timer = setInterval(readReports, 15000)
+}
+
+function readReportsWhenVisible() {
+  if (!disposed && canReadVisible()) readReports()
+}
+
+function handleVisibilityChange() {
+  if (globalThis.document?.visibilityState !== 'hidden') readAllWhenVisible()
+}
+
+watch(() => props.active, active => {
+  if (mounted && active) readAllWhenVisible()
+})
+
+onMounted(() => {
+  mounted = true
+  globalThis.document?.addEventListener?.('visibilitychange', handleVisibilityChange)
+  readAllWhenVisible()
+  timer = setInterval(readReportsWhenVisible, 15000)
 })
 onBeforeUnmount(() => {
+  mounted = false
   disposed = true
   clearInterval(timer)
+  globalThis.document?.removeEventListener?.('visibilitychange', handleVisibilityChange)
 })
 </script>
 
@@ -167,12 +197,16 @@ onBeforeUnmount(() => {
       </div>
       <div class="actions">
         <button class="btn-primary" type="submit" :disabled="analyzing || reading">
-          {{ analyzing ? '分析中…' : modelMode === 'deepseek' ? '请求 DeepSeek 分析' : modelMode === 'off' ? '开始规则分析' : '开始分析' }}
+          {{ analyzing ? '分析中…' : modelMode === 'deepseek'
+            ? 'DeepSeek 分析（门禁通过才出站）' : modelMode === 'off' ? '开始规则分析' : '开始分析' }}
         </button>
         <button v-if="reportDate && kind !== 'anomaly'" class="btn-text" type="button" @click="fillReportDay">填入报告日</button>
         <button v-if="selected" class="btn-text" type="button" @click="fillSelected">使用所选报告的时间</button>
       </div>
-      <div v-if="DEPLOYED_DASHBOARD" class="verified-window">
+      <p v-if="modelMode === 'deepseek'" class="gate-note">
+        只有固件来源已验证、窗口存在有效数据且模型额度未超限时才会出站请求 DeepSeek；否则仅保留规则结果。
+      </p>
+      <div v-if="showVerifiedWindow" class="verified-window">
         <p v-if="modelMode === 'off'">当前手动和自动分析使用规则，可查看已有模型报告。</p>
         <p>12 月 14 日 00:29:56–00:30:35 · 0.3.0-wear 真机上报低头增量累计 11 秒</p>
         <div class="actions">
@@ -205,7 +239,7 @@ onBeforeUnmount(() => {
           <p v-if="modelFailures[selected.model_status]">{{ modelFailures[selected.model_status] }}</p>
           <p>{{ timeText(selected.start_ts) }} 至 {{ timeText(selected.end_ts) }}</p>
           <p v-if="selected.summary">
-            监测 {{ selected.summary.wear_s ?? '—' }} 秒 · 低头 {{ selected.summary.bad_s ?? '—' }} 秒
+            相邻上报覆盖 {{ selected.summary.wear_s ?? '—' }} 秒 · 低头 {{ selected.summary.bad_s ?? '—' }} 秒
             · {{ selected.summary.event_count ?? '—' }} 条上报 · 俯仰峰值 {{ selected.summary.peak_pitch_deg ?? '—' }}°
           </p>
           <p v-if="classifications[selected.review?.classification]">复核分类 · {{ classifications[selected.review.classification] }}</p>

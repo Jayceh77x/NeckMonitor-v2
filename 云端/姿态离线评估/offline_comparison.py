@@ -156,8 +156,16 @@ def review_tracks(original, candidate, end_us, signature, cache, mode, approve):
 
 def run(sessions, cache, mode, approve=None, motion_shadow=False):
     results, traces, sensitivities, seen = [], [], [], set()
-    for path, anchor, label_path, partition, member_root in sessions:
+    group_partitions = {}
+    for path, anchor, label_path, partition, member_root, recording_group in sessions:
         sha, frames, ticks, proof = load(path, anchor, member_root)
+        recording_group = recording_group or sha
+        previous_partition = group_partitions.get(recording_group)
+        if previous_partition is not None and previous_partition != partition and (
+            previous_partition in {"train", "verify"} or partition in {"train", "verify"}
+        ):
+            raise ValueError("Recording group cannot cross train/verify partitions")
+        group_partitions[recording_group] = partition
         sample_signature = hashlib.sha256(json.dumps(
             [ticks, [[frame[column] for column in AXES] for frame in frames]],
             separators=(",", ":"),
@@ -173,7 +181,8 @@ def run(sessions, cache, mode, approve=None, motion_shadow=False):
         a = summarize(original["points"], ticks, labels)
         b = summarize(candidate, ticks, labels)
         c = review_tracks(a, b, ticks[-1], [sha, anchor], cache, mode, approve)
-        results.append({"sha256": sha, "frames": len(frames), "partition": partition, "anchor": anchor,
+        results.append({"sha256": sha, "recording_group": recording_group,
+                        "frames": len(frames), "partition": partition, "anchor": anchor,
                         "duration_s": ticks[-1] / 1e6, "proof": proof,
                         "labels": "provided" if labels else "missing",
                         "A": a, "B": b, "C": c, "pauses": pauses})
@@ -258,9 +267,12 @@ def main():
         partition = entry.get("partition", "unassigned")
         if partition not in {"train", "verify", "unassigned"}:
             parser.error("partition must be train, verify, or unassigned")
-        sessions.append((path, entry.get("anchor_lines", ANCHOR), labels, partition, entry.get("member_root")))
+        sessions.append((
+            path, entry.get("anchor_lines", ANCHOR), labels, partition,
+            entry.get("member_root"), entry.get("recording_group"),
+        ))
     outputs = [output / name for name in ("report.json", "timeline.json", "model-cache.json")]
-    if not sessions or any(p in outputs for p in [source, *(p for path, _, labels, _, _ in sessions for p in (path, labels))]):
+    if not sessions or any(p in outputs for p in [source, *(p for path, _, labels, *_ in sessions for p in (path, labels))]):
         parser.error("At least one session is required; outputs cannot overlap inputs")
     cache = {"mode": mode, "entries": {}}
     if outputs[2].exists():

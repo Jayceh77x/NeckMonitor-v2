@@ -92,12 +92,19 @@ static esp_err_t auth_self_test(void)
 static esp_err_t prepare_config(esp_mqtt_client_config_t *config)
 {
     int64_t unix_s;
-    if (!network_get_unix_time(&unix_s)) return ESP_ERR_INVALID_STATE;
-    time_t now = (time_t)unix_s;
-    struct tm utc;
     char hour[16];
-    if (!gmtime_r(&now, &utc) || strftime(hour, sizeof(hour), "%Y%m%d%H", &utc) != 10)
-        return ESP_FAIL;
+    if (network_get_unix_time(&unix_s)) {
+        time_t now = (time_t)unix_s;
+        struct tm utc;
+        if (!gmtime_r(&now, &utc) || strftime(hour, sizeof(hour), "%Y%m%d%H", &utc) != 10)
+            return ESP_FAIL;
+    } else {
+        // ClientID mode _0_0 disables timestamp expiry checks. Keep HMAC and
+        // TLS authentication, using a declared epoch-hour fallback only until
+        // SNTP becomes available; degraded reports omit event_time.
+        memcpy(hour, "1970010100", sizeof("1970010100"));
+        ESP_LOGW(TAG, "No valid SNTP time; use contract _0_0 epoch-hour credentials");
+    }
     int count = snprintf(client_id, sizeof(client_id), "%s_0_0_%s", IOTDA_DEVICE_ID, hour);
     if (count < 0 || count >= sizeof(client_id)) return ESP_ERR_INVALID_SIZE;
     esp_err_t err = make_password(hour, IOTDA_DEVICE_SECRET, signed_password);

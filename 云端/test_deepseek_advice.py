@@ -1,7 +1,7 @@
 """Isolated regressions for the established advice endpoint."""
 
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -37,9 +37,6 @@ class DeepSeekAdviceTest(unittest.TestCase):
         self.client = TestClient(app)
         self.addCleanup(self.client.close)
 
-        cache = patch.object(stats, "get_redis", return_value=Mock(get_json=lambda _: None))
-        cache.start()
-        self.addCleanup(cache.stop)
         configured = patch.multiple(
             settings, posture_ai_mode="deepseek", deepseek_advice_device_ids="eligible, absent",
             deepseek_api_key=SecretStr("test-only"), deepseek_model="deepseek-flash",

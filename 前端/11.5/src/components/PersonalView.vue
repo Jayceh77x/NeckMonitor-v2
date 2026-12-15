@@ -1,13 +1,17 @@
 <script setup>
-import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed, watch } from 'vue'
 import { createApi, settleAll, analyzeCloudDaily, CLOUD_READ_ONLY, LEGACY_CLOUD_ANALYSIS, LOCAL_AI, LOCAL_AI_SOURCE_LABEL, REPORT_DATE, DEVICE_ID } from '../api'
+import { formatDateTimeCN, isComparableSample } from '../utils/format'
 import HourlyBarChart from './HourlyBarChart.vue'
 import TrendLineChart from './TrendLineChart.vue'
 import AdviceCard from './AdviceCard.vue'
 import DeviceStatusCard from './DeviceStatusCard.vue'
 import LocalAiPanel from './LocalAiPanel.vue'
 
-const props = defineProps({ isMock: Boolean })
+const props = defineProps({
+  isMock: Boolean,
+  active: { type: Boolean, default: true }
+})
 const api = createApi(props.isMock)
 const usesReadOnlyCloud = !props.isMock && CLOUD_READ_ONLY
 const localAnalysis = !props.isMock && LOCAL_AI
@@ -31,9 +35,11 @@ const device = ref(null)
 const anomalyDates = ref([])
 const analyzingCloud = ref(false)
 const cloudAnalysis = ref('')
+const dailyIncomparable = computed(() => !!daily.value && !isComparableSample(daily.value))
 
 async function runCloudAnalysis() {
-  if (analyzingCloud.value || !daily.value?.total_s || partialErrors.value.daily) return
+  if (analyzingCloud.value || !daily.value?.total_s || dailyIncomparable.value
+      || partialErrors.value.daily) return
   const { date, total_s, bad_total_s, bad_s } = daily.value
   analyzingCloud.value = true
   cloudAnalysis.value = ''
@@ -55,13 +61,20 @@ const trendLabel = {
   worsening: { text: '需注意', tone: 'bad' }
 }
 
-const staleReport = computed(() => !props.isMock && device.value?.latest_ts
-  && now.value / 1000 - device.value.latest_ts > 300)
+const staleReport = computed(() => {
+  if (props.isMock || !device.value) return false
+  const receivedAt = Date.parse(device.value.last_seen || '')
+  const eventAt = Number.isFinite(device.value.latest_ts) ? device.value.latest_ts * 1000 : NaN
+  const reference = Number.isFinite(receivedAt) ? receivedAt : eventAt
+  // 新鲜度优先看接收时间；事件时间只用于内容展示及旧响应的兼容回退。
+  return Number.isFinite(reference) && now.value - reference > 300000
+})
 const dataState = computed(() => {
   if (loading.value) return '读取中'
   if (partialErrors.value.daily) return daily.value ? '日报更新失败 · 保留值' : '日报读取失败'
   if (partialErrors.value.device) return '设备状态读取失败'
   if (!daily.value) return '无日报数据'
+  if (dailyIncomparable.value) return '数据不可比'
   if (!device.value?.latest_ts) return '尚无上报'
   if (device.value.online === false) return '设备离线 · 历史数据'
   if (staleReport.value) return '上报已过期'
@@ -70,16 +83,14 @@ const dataState = computed(() => {
   return riskLabels[daily.value.risk_level] ?? '有有效佩戴数据'
 })
 const lastReport = computed(() => device.value?.latest_ts
-  ? new Date(device.value.latest_ts * 1000).toLocaleString('zh-CN') : '尚无上报')
+  ? formatDateTimeCN(device.value.latest_ts * 1000) : '尚无上报')
 const moduleNames = { daily: '日报', trend: '趋势', advice: '建议', device: '设备' }
 const updateTimes = computed(() => {
   const entries = Object.entries(updatedAt.value)
   if (entries.length && new Set(Object.values(updatedAt.value)).size === 1) {
-    return new Date(entries[0][1]).toLocaleString('zh-CN')
+    return formatDateTimeCN(entries[0][1])
   }
-  return entries.map(([key, ts]) =>
-    `${moduleNames[key]} ${new Date(ts).toLocaleString('zh-CN')}`
-  ).join(' · ')
+  return entries.map(([key, ts]) => `${moduleNames[key]} ${formatDateTimeCN(ts)}`).join(' · ')
 })
 const failedModules = computed(() => Object.keys(partialErrors.value)
   .map(key => ({ name: moduleNames[key], retained: !!updatedAt.value[key] })))
@@ -88,8 +99,16 @@ const failureSummary = computed(() => failedModules.value.map(({ name, retained 
 ).join(' · '))
 const monitored = computed(() => durationParts(daily.value?.total_s))
 const headDown = computed(() => durationParts(daily.value?.bad_total_s ?? daily.value?.bad_s))
-const ratio = computed(() => daily.value?.total_s > 0 && Number.isFinite(daily.value.bad_ratio)
+const ratio = computed(() => !dailyIncomparable.value && daily.value?.total_s > 0
+  && Number.isFinite(daily.value.bad_ratio)
   ? Math.round(daily.value.bad_ratio * 1000) / 10 : null)
+const hasHourlySeries = computed(() => {
+  const hourly = daily.value?.hourly
+  if (!Array.isArray(hourly) || !hourly.length) return false
+  return daily.value.total_s > 0 || dailyIncomparable.value || hourly.some(row => row?.bad_s > 0)
+})
+const hasTrendSeries = computed(() => !!trend.value?.series?.length
+  || !!trend.value?.points?.some(point => point?.bad_s > 0))
 
 function durationParts(value) {
   if (!Number.isFinite(value)) return { value: '—', unit: '' }
@@ -99,7 +118,9 @@ function durationParts(value) {
 }
 
 const periodSummary = computed(() => trend.value?.periodSummary ?? null)
+const periodIncomparable = computed(() => !!trend.value?.points?.some(point => !isComparableSample(point)))
 const periodRatio = computed(() => {
+  if (periodIncomparable.value) return '数据不可比'
   const summary = periodSummary.value
   return summary?.monitoredDays > 0 && Number.isFinite(summary.badRatio)
     ? `${Math.round(summary.badRatio * 1000) / 10}%` : '—'
@@ -118,7 +139,8 @@ const trendSub = computed(() =>
     ? '每天低头总时长（秒） · 虚线为个人基线'
     : '每天低头总时长（秒）'
 )
-const trendInfo = computed(() => daily.value?.total_s > 0 ? trendLabel[trend.value?.trend] ?? null : null)
+const trendInfo = computed(() => !dailyIncomparable.value && !periodIncomparable.value
+  && daily.value?.total_s > 0 ? trendLabel[trend.value?.trend] ?? null : null)
 const hasAnyData = computed(() => !!(daily.value || trend.value || advice.value || device.value))
 
 async function loadAll() {
@@ -156,11 +178,37 @@ function submitFeedback(adviceId, payload) {
   return api.postAdviceFeedback(adviceId, payload)
 }
 
-onMounted(() => {
+let mounted = false
+function canLoadVisible() {
+  return props.active !== false && globalThis.document?.visibilityState !== 'hidden'
+}
+
+function loadWhenVisible() {
+  if (disposed || !canLoadVisible()) return
+  now.value = Date.now()
   loadAll()
-  pollTimer = setInterval(() => { now.value = Date.now(); loadAll() }, 15000)
+}
+
+function handleVisibilityChange() {
+  if (globalThis.document?.visibilityState !== 'hidden') loadWhenVisible()
+}
+
+watch(() => props.active, active => {
+  if (mounted && active) loadWhenVisible()
 })
-onBeforeUnmount(() => { disposed = true; clearInterval(pollTimer) })
+
+onMounted(() => {
+  mounted = true
+  globalThis.document?.addEventListener?.('visibilitychange', handleVisibilityChange)
+  loadWhenVisible()
+  pollTimer = setInterval(loadWhenVisible, 15000)
+})
+onBeforeUnmount(() => {
+  mounted = false
+  disposed = true
+  clearInterval(pollTimer)
+  globalThis.document?.removeEventListener?.('visibilitychange', handleVisibilityChange)
+})
 </script>
 
 <template>
@@ -185,7 +233,10 @@ onBeforeUnmount(() => { disposed = true; clearInterval(pollTimer) })
         </div>
         <div class="summary-ratio">
           <dt>低头占比</dt>
-          <dd class="num">{{ ratio ?? '—' }}<small v-if="ratio !== null">%</small></dd>
+          <dd class="num">
+            {{ dailyIncomparable ? '数据不可比' : ratio ?? '—' }}
+            <small v-if="!dailyIncomparable && ratio !== null">%</small>
+          </dd>
         </div>
       </dl>
 
@@ -203,9 +254,12 @@ onBeforeUnmount(() => { disposed = true; clearInterval(pollTimer) })
 
       <div class="report-sync">
       <dl class="summary-source">
-        <div><dt>{{ isMock ? '样例上报' : '最后上报' }}</dt><dd>{{ lastReport }}</dd></div>
+        <div>
+          <dt>{{ isMock ? '样例上报' : '最后上报（事件时间 · UTC+8）' }}</dt>
+          <dd>{{ lastReport }}</dd>
+        </div>
       </dl>
-      <p class="read-times">最近成功读取 · {{ updateTimes || '—' }}</p>
+      <p class="read-times">最近成功读取（接收时间 · UTC+8） · {{ updateTimes || '—' }}</p>
       <button class="btn-text summary-refresh" :disabled="refreshing" @click="loadAll">
         {{ refreshing ? '更新中…' : '立即刷新（每 15 秒自动更新）' }}
       </button>
@@ -232,12 +286,14 @@ onBeforeUnmount(() => { disposed = true; clearInterval(pollTimer) })
           <template v-if="daily?.bad_total_s > 0 && daily.worst_hour != null"> · {{ daily.worst_hour }} 时低头最多</template>
         </p>
         <HourlyBarChart
-          v-if="daily?.total_s > 0 && daily?.hourly?.length"
+          v-if="hasHourlySeries"
           :hourly="daily.hourly"
           :worst-hour="daily.worst_hour"
         />
         <div v-else-if="loading" class="sk sk-chart"></div>
-        <p v-else class="empty-hint">{{ daily && !(daily.total_s > 0) ? '无有效佩戴记录' : '暂无姿态数据' }}</p>
+        <p v-else class="empty-hint">{{ dailyIncomparable
+          ? '数据不可比 · 原始不良增量已保留'
+          : daily && !(daily.total_s > 0) ? '无有效佩戴记录' : '暂无姿态数据' }}</p>
       </section>
 
       <!-- 14 天趋势 -->
@@ -248,8 +304,9 @@ onBeforeUnmount(() => { disposed = true; clearInterval(pollTimer) })
             {{ trendInfo.text }}
           </span>
         </div>
-        <p v-if="trend && !periodSummary" class="period-note">周期数据不完整</p>
-        <p v-else-if="periodSummary" class="period-metrics">
+        <p v-if="periodIncomparable" class="period-note">存在异常分母，本周期数据不可比；原始不良增量仍保留。</p>
+        <p v-else-if="trend && !periodSummary" class="period-note">周期数据不完整</p>
+        <p v-if="periodSummary" class="period-metrics">
           <span>{{ periodSummary.monitoredDays === 0 ? '本周期无有效监测' : '有效佩戴 ' + periodSummary.monitoredDays + ' 天' }}</span>
           <span> · 监测 {{ formatPeriodDuration(periodSummary.totalSeconds).trim() }}</span>
           <span> · 低头 {{ formatPeriodDuration(periodSummary.badSeconds).trim() }}</span>
@@ -257,8 +314,8 @@ onBeforeUnmount(() => { disposed = true; clearInterval(pollTimer) })
         </p>
         <p class="card-sub">{{ trendSub }}</p>
         <TrendLineChart
-          v-if="trend?.series?.length"
-          :series="trend.series"
+          v-if="hasTrendSeries"
+          :series="trend.series || []"
           :points="trend.points || []"
           :baseline="trend.baseline || {}"
           :anomaly-dates="anomalyDates"
@@ -271,7 +328,7 @@ onBeforeUnmount(() => { disposed = true; clearInterval(pollTimer) })
         <div class="card-head">
           <h3 class="card-title">当前建议</h3>
           <button v-if="legacyCloudAnalysis" class="btn-text" type="button"
-            :disabled="analyzingCloud || !daily?.total_s || !!partialErrors.daily"
+            :disabled="analyzingCloud || !daily?.total_s || dailyIncomparable || !!partialErrors.daily"
             title="仅向 DeepSeek 发送日报监测时长、低头时长及占比" @click="runCloudAnalysis">
             {{ analyzingCloud ? '分析中…' : 'DeepSeek 分析与建议' }}
           </button>
@@ -287,7 +344,7 @@ onBeforeUnmount(() => { disposed = true; clearInterval(pollTimer) })
         <div v-else-if="loading" class="sk sk-advice"></div>
         <p v-else class="empty-hint">暂无建议</p>
       </section>
-      <LocalAiPanel v-else class="card personal-card" :report-date="daily?.date"
+      <LocalAiPanel v-else class="card personal-card" :active="active" :report-date="daily?.date"
         @anomaly-dates="anomalyDates = $event" />
 
       <section class="card personal-card">

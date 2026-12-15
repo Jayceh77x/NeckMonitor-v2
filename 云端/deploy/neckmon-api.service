@@ -5,14 +5,29 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=root
-WorkingDirectory=/opt/neckmon
+User=neckmon
+Group=neckmon
+StateDirectory=neckmon
+StateDirectoryMode=0700
+WorkingDirectory=/opt/neckmon/current
 EnvironmentFile=/opt/neckmon/.env
-ExecStart=/opt/neckmon/venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8080
-Restart=always
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/env ENV=prod EVENT_SPOOL_PATH=/var/lib/neckmon/queue_events.jsonl /opt/neckmon/current/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8080 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-access-log --limit-concurrency 64
+Restart=on-failure
 RestartSec=3
-StandardOutput=append:/var/log/neckmon/api.log
-StandardError=append:/var/log/neckmon/api.error.log
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+MemoryHigh=384M
+MemoryMax=512M
+TasksMax=64
+LimitNOFILE=2048
+LogNamespace=neckmon
 
 [Install]
 WantedBy=multi-user.target

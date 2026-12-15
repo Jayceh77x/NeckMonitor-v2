@@ -1,5 +1,5 @@
 #include "capture_store.h"
-#include <assert.h>
+#include "test_check.h"
 #include <stdio.h>
 #include <string.h>
 

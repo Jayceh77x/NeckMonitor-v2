@@ -1,7 +1,7 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount, computed, watch, nextTick } from 'vue'
 import { initChart } from '../echarts'
-import { formatDuration } from '../utils/format'
+import { formatDuration, isComparableSample } from '../utils/format'
 
 const props = defineProps({
   series: { type: Array, required: true },
@@ -25,9 +25,12 @@ watch(dates, available => {
   if (!available.includes(selectedDate.value)) selectedDate.value = available[available.length - 1] || ''
 }, { immediate: true })
 const activePoint = computed(() => pointsByDate.value.get(activeDate.value))
-const activeRatio = computed(() => activePoint.value?.total_s > 0
-  && Number.isFinite(activePoint.value.bad_ratio)
-  ? `${Math.round(activePoint.value.bad_ratio * 1000) / 10}%` : '—')
+const activeIncomparable = computed(() => !!activePoint.value && !isComparableSample(activePoint.value))
+const activeRatio = computed(() => {
+  if (activeIncomparable.value) return '数据不可比'
+  return activePoint.value?.total_s > 0 && Number.isFinite(activePoint.value.bad_ratio)
+    ? `${Math.round(activePoint.value.bad_ratio * 1000) / 10}%` : '—'
+})
 
 function selectIndex(index) {
   const date = dates.value[index]
@@ -61,9 +64,13 @@ function pickInterval(count, width) {
   return Math.max(0, Math.ceil(count / maxLabels) - 1)
 }
 
+function isUsableSeriesRow(row) {
+  return !!row && Number.isFinite(row.bad_total_s) && row.bad_total_s >= 0 && row.risk_level != null
+}
+
 function renderChart() {
   const el = chartEl.value
-  if (!el) return
+  if (!el || el.clientWidth === 0 || el.clientHeight === 0) return
   if (!chart) {
     chart = initChart(el)
     chart?.getZr().on('click', selectFromChart)
@@ -73,9 +80,9 @@ function renderChart() {
   const seriesByDate = new Map(props.series.map(row => [row.date, row]))
   const seconds = dates.value.map(date => {
     const point = pointsByDate.value.get(date)
-    if (point) return point.total_s > 0 ? point.bad_s : null
+    if (point) return point.total_s > 0 || point.bad_s > 0 ? point.bad_s : null
     const row = seriesByDate.get(date)
-    return row && row.risk_level !== null ? row.bad_total_s : null
+    return isUsableSeriesRow(row) ? row.bad_total_s : null
   })
   const mean = props.baseline?.bad_total_s_mean
   const markers = [{ xAxis: activeDate.value, label: { show: false } }]
@@ -104,9 +111,16 @@ function renderChart() {
           const date = dates.value[index]
           const duration = seconds[index]
           if (!date || !Number.isFinite(duration)) return '暂无有效读数'
-          const risk = ['良好', '关注', '预警', '高风险'][seriesByDate.get(date)?.risk_level]
-          const delta = mean > 0 ? (duration - mean) / mean * 100 : null
+          // 没有 point 的 series-only 是独立兼容结构，不调用实际样本校验。
+          const hasPoint = pointsByDate.value.has(date)
+          const comparable = hasPoint
+            ? isComparableSample(pointsByDate.value.get(date))
+            : isUsableSeriesRow(seriesByDate.get(date))
+          const risk = comparable
+            ? ['良好', '关注', '预警', '高风险'][seriesByDate.get(date)?.risk_level] : null
+          const delta = comparable && mean > 0 ? (duration - mean) / mean * 100 : null
           return [date, `低头 ${duration} 秒`, risk && `姿态风险 · ${risk}`,
+            !comparable && '数据不可比 · 仅展示原始不良增量',
             delta !== null && `较基线 ${delta > 0 ? '+' : ''}${delta.toFixed(1)}%`,
             props.anomalyDates.includes(date) && '有异常复核'].filter(Boolean).join('\n')
         }
@@ -225,7 +239,8 @@ defineExpose({ resize: handleResize })
       <p v-if="anomalyDates.includes(activeDate)">有异常复核，可在下方查看依据。</p>
       <p v-if="!activePoint">该日数据缺失</p>
       <template v-else>
-        <p v-if="activePoint.total_s === 0">该日无有效监测</p>
+          <p v-if="activeIncomparable">数据不可比 · 仅展示原始不良增量</p>
+          <p v-else-if="activePoint.total_s === 0">该日无有效监测</p>
         <dl>
           <div><dt>监测时长</dt><dd>{{ activePoint.total_s }} 秒</dd></div>
           <div><dt>低头时长</dt><dd>{{ activePoint.bad_s }} 秒</dd></div>

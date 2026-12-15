@@ -5,8 +5,7 @@ install_loopback_fallback：CodeArts 沙箱禁止 loopback 时，asyncio 自管�
 让 TestClient 仍能在无网络沙箱内驱动 ASGI 应用。正常机器不改变默认行为。
 
 setup_real_stack：smoke_test / contract_test 的 --real 档共用。
-用 .env 的真实 MySQL/Redis，但 MySQL 换 *_test 库、Redis 换 db 1 并清空，
-不污染 neck_monitor 正式库（sim-001 演示数据在里面）。
+显式指定独立的测试库，禁止清空共享 Redis。
 """
 import asyncio
 import os
@@ -15,16 +14,7 @@ import sys
 from pathlib import Path
 
 
-def _read_env_file(path: Path) -> dict:
-    env = {}
-    if not path.exists():
-        return env
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line and not line.startswith("#") and "=" in line:
-            k, v = line.split("=", 1)
-            env[k.strip()] = v.strip()
-    return env
+_STARTUP_REDIS_URL = os.environ.get("REDIS_URL", "")
 
 
 def _connect_mysql(url):
@@ -78,34 +68,56 @@ def _reset_tables(url) -> None:
         conn.close()
 
 
+def isolate_runtime():
+    import tempfile
+    directory = tempfile.TemporaryDirectory(prefix="neck-test-")
+    root = Path(directory.name)
+    os.environ.update(
+        EVENT_SPOOL_PATH=str(root / "events.jsonl"), QUEUE_REPLAY_INTERVAL_S="0",
+        DATABASE_URL="sqlite:///" + (root / "test.db").as_posix(),
+        REDIS_URL="redis://127.0.0.1:1/0", ENV="test", POSTURE_AI_MODE="off",
+        DEEPSEEK_API_KEY="", SESSION_REVIEW_ENABLED="false",
+    )
+    return directory
+
+
 def setup_real_stack() -> bool:
     if "--real" not in sys.argv:
         return False
+    import re
+    import redis
+    from dotenv import dotenv_values
     from sqlalchemy.engine import make_url
+    from urllib.parse import urlsplit
 
-    env = _read_env_file(Path(__file__).resolve().parent / ".env")
-    db_url = env.get("DATABASE_URL") or os.environ.get("DATABASE_URL")
-    if not db_url:
-        raise SystemExit("--real 档需要在 云端/.env 配置 DATABASE_URL（含账号密码），仓库不保存任何默认密码")
-    url = make_url(db_url)
-    if url.drivername.startswith("mysql"):
-        url = url.set(database=f"{url.database}_test")
-        _reset_tables(url)
-    os.environ["DATABASE_URL"] = url.render_as_string(hide_password=False)
-    redis_url = env.get("REDIS_URL") or "redis://127.0.0.1:6379/0"
-    if redis_url.count("/") >= 3:
-        redis_url = redis_url.rsplit("/", 1)[0] + "/1"
-    os.environ["REDIS_URL"] = redis_url
-    try:
-        import redis
+    mysql = os.environ.get("TEST_DATABASE_URL", "")
+    redis_url = os.environ.get("TEST_REDIS_URL", "")
+    target = urlsplit(redis_url)
+    if not mysql or target.scheme not in ("redis", "rediss") or target.query or not re.fullmatch(r"/[1-9][0-9]*", target.path):
+        raise SystemExit("需指定 TEST_DATABASE_URL 和独立空 TEST_REDIS_URL（显式非零库）")
 
-        client = redis.from_url(redis_url, socket_connect_timeout=3, socket_timeout=3)
-        client.flushdb()
-        client.close()
-    except Exception as exc:
-        raise SystemExit(f"--real 档要求 Redis db1 可用且可清空，否则去重/队列用例会假绿：{exc}")
+    def endpoint(url):
+        parsed = urlsplit(url)
+        host = parsed.hostname
+        if host in {"localhost", "127.0.0.1", "::1"}:
+            host = "loopback"
+        from urllib.parse import parse_qs
+        query = parse_qs(parsed.query)
+        database = query.get("db", [parsed.path.lstrip("/") or "0"])[-1]
+        return host, parsed.port or 6379, int(database)
+
+    production_url = dotenv_values(Path(__file__).with_name(".env")).get("REDIS_URL")
+    if any(endpoint(redis_url) == endpoint(value) for value in (_STARTUP_REDIS_URL, production_url) if value):
+        raise SystemExit("TEST_REDIS_URL 指向现有应用库，请使用独立测试库")
+    url = make_url(mysql)
+    if url.get_backend_name() != "mysql" or not re.fullmatch(r"[a-zA-Z0-9_]+_test", url.database or ""):
+        raise SystemExit("只允许重置 MySQL *_test 测试库")
+    with redis.from_url(redis_url, socket_connect_timeout=3, socket_timeout=3) as client:
+        if client.dbsize():
+            raise SystemExit("测试 Redis 必须为空，不自动清库")
+    _reset_tables(url)
+    os.environ.update(DATABASE_URL=mysql, REDIS_URL=redis_url)
     return True
-
 
 
 if sys.platform == "win32":

@@ -19,7 +19,7 @@ add_custom_target(imu_network_config
             --output "${network_config_dir}/network_config.h"
     BYPRODUCTS "${network_config_dir}/network_config.h"
     VERBATIM)
-idf_component_register(SRCS "main.c" "posture.c" "network.c" "iotda.c" "features.c" "outbox.c" "telemetry.c" "power.c"
+idf_component_register(SRCS "main.c" "posture.c" "network.c" "iotda.c" "features.c" "outbox.c" "telemetry.c" "power.c" "imu_recovery.c" "manual_sync.c"
                        INCLUDE_DIRS "." "${network_config_dir}"
                        REQUIRES ${network_dependencies})
 add_dependencies(${COMPONENT_LIB} imu_network_config)

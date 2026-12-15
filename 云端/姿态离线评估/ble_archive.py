@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import math
 import re
 import struct
 import zipfile
@@ -24,7 +25,20 @@ def verify_frames(binary, rows):
         raise ValueError("Binary frame count differs from CSV")
     for index, (row, frame) in enumerate(zip(rows, FRAME.iter_unpack(binary), strict=True), 2):
         integers_match = tuple(map(int, row[:9])) == frame[:9] and int(row[-1]) == frame[9]
-        floats_match = all(abs(float(dto) - raw) <= tol for dto, raw, tol in zip(row[9:17], frame[10:], LIMITS))
+        csv_angles = [float(value) for value in row[9:16]]
+        raw_angles = frame[10:17]
+        if frame[8]:
+            angles_match = all(
+                math.isfinite(csv_value) and math.isfinite(raw_value)
+                and abs(csv_value - raw_value) <= tolerance
+                for csv_value, raw_value, tolerance in zip(csv_angles, raw_angles, LIMITS[:7])
+            )
+        else:
+            angles_match = all(math.isnan(value) for value in csv_angles)
+        csv_norm = float(row[16])
+        floats_match = angles_match and math.isfinite(csv_norm) and math.isfinite(frame[17]) and abs(
+            csv_norm - frame[17]
+        ) <= LIMITS[-1]
         if not (integers_match and floats_match):
             raise ValueError(f"Binary and CSV differ on CSV row {index}")
 
@@ -76,9 +90,26 @@ def analyze_archive(path, anchor, *, include_csv=False, member_root=None):
         })
     if not prompts:
         raise ValueError("Prompt table has no intervals")
+    first_offset = (clocks[0] - meta["start_us"]) / 1e6
+    last_offset = (clocks[-1] - meta["start_us"]) / 1e6
+    quality_reasons = []
+    if meta.get("state") != "saved":
+        quality_reasons.append("recording_not_saved")
+    if meta.get("drops") != 0:
+        quality_reasons.append("dropped_frames")
+    if max(gaps) > 75:
+        quality_reasons.append("sample_gap_over_75ms")
+    if first_offset > .075 or last_offset < 149.925:
+        quality_reasons.append("incomplete_150s_coverage")
+    quality = {
+        "state": meta.get("state"), "drops": meta.get("drops"),
+        "first_frame_offset_s": first_offset, "last_frame_offset_s": last_offset,
+        "publishable": not quality_reasons, "reasons": quality_reasons,
+    }
     tail = frames[-100:]
     return {
         "frames": len(rows), "csv_sha256": hashlib.sha256(data).hexdigest(),
+        "quality": quality,
         "binary_crc": crc, "binary_csv_matches": len(rows), "duration_s": ticks[-1] / 1e6,
         "median_gap_ms": median(gaps), "max_gap_ms": max(gaps),
         "manual_mark_count": len(meta["events"]["marks"]), "time_basis": meta["events"]["clock"],

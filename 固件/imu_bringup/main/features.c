@@ -197,6 +197,41 @@ void wear_pause(wear_tracker_t *t)
     t->candidate_us = 0;
 }
 
+bool wear_removal_update(int64_t *since_us, bool removing, bool worn_evidence, int64_t now_us)
+{
+    const int64_t timeout_us = INT64_C(30000000);
+    if (!since_us || now_us < 0) return false;
+    if (!*since_us) {
+        if (!removing) return false;
+        *since_us = now_us;
+    } else if (!removing && worn_evidence) {
+        *since_us = 0;
+        return false;
+    }
+    if (now_us < *since_us) {
+        *since_us = removing ? now_us : 0;
+        return false;
+    }
+    return now_us - *since_us >= timeout_us;
+}
+
+bool wear_checkpoint_due(int64_t now_us, int64_t saved_us, int64_t attempted_us)
+{
+    return now_us - saved_us >= INT64_C(15000000) &&
+           (!attempted_us || now_us - attempted_us >= INT64_C(1000000));
+}
+
+int64_t wear_checkpoint_end_time(const wear_tracker_t *t, int64_t last_event_s)
+{
+    return t->last_match.unix_s > last_event_s ? t->last_match.unix_s : last_event_s;
+}
+
+void wear_restore_boot_timing(wear_tracker_t *t, int64_t *removal_us)
+{
+    if (t) t->last_us = -1;
+    if (removal_us) *removal_us = 0;
+}
+
 bool wear_begin(wear_tracker_t *t, const feature_window_t *window,
                 const feature_snapshot_t *s, int64_t unix_s, wear_event_t *initial)
 {
@@ -249,8 +284,12 @@ unsigned wear_step(wear_tracker_t *t, const feature_window_t *window,
     if (!t || !window || !s || !events || !unix_s || t->state == 3 ||
         s->last_us <= t->last_us || window->samples != FEATURE_SAMPLES) return 0;
     int64_t dt = t->last_us < 0 ? 0 : s->last_us - t->last_us;
+    /* A fresh window proves sampling continuity only from its first sample.
+     * Scheduler delay beyond 500 ms is valid when the previous snapshot lies
+     * inside this continuous window; an uncovered interval remains a gap. */
+    bool continuous = t->last_us >= s->first_us && t->last_us <= s->last_us;
     t->last_us = s->last_us;
-    if (dt > 500000) {
+    if (dt > 500000 && !continuous) {
         dt = 0;
         t->candidate = t->state;
         t->candidate_us = 0;
@@ -305,11 +344,51 @@ bool wear_sync(wear_tracker_t *t, int64_t unix_s, wear_event_t *event)
     return true;
 }
 
+bool wear_begin_checked(wear_tracker_t *t, const feature_window_t *window,
+                        const feature_snapshot_t *s, int64_t unix_s, wear_event_t *initial,
+                        wear_event_sink_t sink, void *context)
+{
+    if (!t || !sink) return false;
+    wear_tracker_t before = *t;
+    if (!wear_begin(t, window, s, unix_s, initial)) return false;
+    if (sink(context, initial, 1)) return true;
+    *t = before;
+    return false;
+}
+
+unsigned wear_step_checked(wear_tracker_t *t, const feature_window_t *window,
+                           const feature_snapshot_t *s, int64_t unix_s, wear_event_t events[2],
+                           wear_event_sink_t sink, void *context)
+{
+    if (!t || !sink) return 0;
+    wear_tracker_t before = *t;
+    unsigned count = wear_step(t, window, s, unix_s, events);
+    if (!count || sink(context, events, count)) return count;
+    *t = before;
+    return 0;
+}
+
+bool wear_sync_checked(wear_tracker_t *t, int64_t unix_s, wear_event_t *event,
+                       wear_event_sink_t sink, void *context)
+{
+    if (!t || !sink) return false;
+    wear_tracker_t before = *t;
+    if (!wear_sync(t, unix_s, event)) return false;
+    if (sink(context, event, 1)) return true;
+    *t = before;
+    return false;
+}
+
 unsigned wear_end(wear_tracker_t *t, int64_t unix_s, wear_event_t events[2])
 {
     if (!t || !events || t->state == 3 || !unix_s) return 0;
     unsigned n = 0;
-    if (t->state && t->remainder_us >= 1000000) events[n++] = delta(t);
+    if (t->state && t->remainder_us >= 1000000) {
+        events[n++] = delta(t);
+        /* The caller persists this batch before requesting the next one. Do
+         * not emit class 3 until every whole bad second has been settled. */
+        if (t->remainder_us >= 1000000) return n;
+    }
     t->state = 3;
     events[n] = t->last_match;
     events[n].data.posture_class = 3;
@@ -346,10 +425,20 @@ static bool valid_event_time(const char *event_time, int64_t unix_s)
     return strcmp(expected, event_time) == 0;
 }
 
-bool features_json(char *out, size_t capacity,
-                         const feature_snapshot_t *snapshot,
-                         const char session_id[13], int64_t unix_s,
-                         const char *event_time)
+bool wear_rate_limited(int64_t unix_s, int64_t last_sync_s,
+                       int64_t now_us, int64_t last_enqueue_us)
+{
+    bool persistent_wait = last_sync_s > 0 && unix_s >= last_sync_s &&
+                           unix_s - last_sync_s < 60;
+    bool monotonic_wait = last_enqueue_us > 0 && now_us >= last_enqueue_us &&
+                          now_us - last_enqueue_us < INT64_C(60000000);
+    return persistent_wait || monotonic_wait;
+}
+
+bool features_json_status(char *out, size_t capacity,
+                          const feature_snapshot_t *snapshot,
+                          const char session_id[13], int64_t unix_s,
+                          const char *event_time)
 {
     if (!out || !capacity) return false;
     out[0] = '\0';
@@ -363,20 +452,43 @@ bool features_json(char *out, size_t capacity,
         snapshot->bad_duration_s < 0 || snapshot->bad_duration_s > 60 ||
         ((snapshot->posture_class == 0 || snapshot->posture_class == 3) && snapshot->bad_duration_s) ||
         (snapshot->trigger != 1 && snapshot->trigger != 2 && snapshot->trigger != 4) ||
+        (snapshot->ts_valid != 0 && snapshot->ts_valid != 1) ||
         unix_s < 0 || unix_s > INT32_MAX || !valid_hex_session(session_id) ||
-        !valid_event_time(event_time, unix_s)) return false;
+        (snapshot->ts_valid ? !valid_event_time(event_time, unix_s) : event_time != NULL)) return false;
 
-    int written = snprintf(out, capacity,
-        "{\"services\":[{\"service_id\":\"posture\",\"properties\":{"
-        "\"ts\":%" PRId64 ",\"session_id\":\"%s\",\"posture_class\":%d,"
-        "\"bad_duration_s\":%d,\"pitch\":%d,\"roll\":%d,\"motion_var\":%d,"
-        "\"battery\":255,\"fw_ver\":\"" FEATURE_FW "\",\"trigger\":%d,\"ts_valid\":1},"
-        "\"event_time\":\"%s\"}]}",
-        unix_s, session_id, snapshot->posture_class, snapshot->bad_duration_s,
-        snapshot->pitch, snapshot->roll, snapshot->motion_var, snapshot->trigger, event_time);
+    int written;
+    if (snapshot->ts_valid) {
+        written = snprintf(out, capacity,
+            "{\"services\":[{\"service_id\":\"posture\",\"properties\":{"
+            "\"ts\":%" PRId64 ",\"session_id\":\"%s\",\"posture_class\":%d,"
+            "\"bad_duration_s\":%d,\"pitch\":%d,\"roll\":%d,\"motion_var\":%d,"
+            "\"battery\":255,\"fw_ver\":\"" FEATURE_FW "\",\"trigger\":%d,\"ts_valid\":1},"
+            "\"event_time\":\"%s\"}]}",
+            unix_s, session_id, snapshot->posture_class, snapshot->bad_duration_s,
+            snapshot->pitch, snapshot->roll, snapshot->motion_var, snapshot->trigger, event_time);
+    } else {
+        written = snprintf(out, capacity,
+            "{\"services\":[{\"service_id\":\"posture\",\"properties\":{"
+            "\"ts\":%" PRId64 ",\"session_id\":\"%s\",\"posture_class\":%d,"
+            "\"bad_duration_s\":%d,\"pitch\":%d,\"roll\":%d,\"motion_var\":%d,"
+            "\"battery\":255,\"fw_ver\":\"" FEATURE_FW "\",\"trigger\":%d,\"ts_valid\":0}}]}",
+            unix_s, session_id, snapshot->posture_class, snapshot->bad_duration_s,
+            snapshot->pitch, snapshot->roll, snapshot->motion_var, snapshot->trigger);
+    }
     if (written < 0 || (size_t)written >= capacity || written >= 1024) {
         out[0] = '\0';
         return false;
     }
     return true;
+}
+
+bool features_json(char *out, size_t capacity,
+                   const feature_snapshot_t *snapshot,
+                   const char session_id[13], int64_t unix_s,
+                   const char *event_time)
+{
+    if (!snapshot) return features_json_status(out, capacity, NULL, session_id, unix_s, event_time);
+    feature_snapshot_t valid = *snapshot;
+    valid.ts_valid = 1;
+    return features_json_status(out, capacity, &valid, session_id, unix_s, event_time);
 }
