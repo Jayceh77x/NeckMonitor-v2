@@ -44,12 +44,13 @@ def _worst_hour(hourly: list):
     return worst["hour"] if worst["bad_s"] > 0 else None
 
 
-def get_daily_report(db: Session, device_id: str, d: date) -> dict:
-    r = get_redis()
+def get_daily_report(db: Session, device_id: str, d: date, *, persist: bool = True) -> dict:
     cache_key = f"cache:report:daily:{device_id}:{d.isoformat()}"
-    cached = r.get_json(cache_key)
-    if isinstance(cached, dict) and "bad_total_s" in cached:
-        return cached
+    if persist:
+        r = get_redis()
+        cached = r.get_json(cache_key)
+        if isinstance(cached, dict) and "bad_total_s" in cached:
+            return cached
 
     start_ts, end_ts = day_bounds(d)
     events = db.execute(
@@ -148,8 +149,9 @@ def get_daily_report(db: Session, device_id: str, d: date) -> dict:
         "risk_level": risk_level_of(bad_ratio),
     }
 
-    _upsert_daily_stat(db, device_id, d, report)
-    r.set_json(cache_key, report, settings.report_cache_ttl_s)
+    if persist:
+        _upsert_daily_stat(db, device_id, d, report)
+        r.set_json(cache_key, report, settings.report_cache_ttl_s)
     return report
 
 
@@ -190,14 +192,14 @@ def get_personal_baseline(db: Session, device_id: str, today: date) -> tuple[flo
     return max(0.0, pitch_p80), sum(bad_durations) / len(bad_durations)
 
 
-def get_trend(db: Session, device_id: str, days: int) -> dict:
+def get_trend(db: Session, device_id: str, days: int, *, persist: bool = True) -> dict:
     points = []
     series = []
     values = []
     today = today_cst()
     for i in range(days - 1, -1, -1):
         d = today - timedelta(days=i)
-        report = get_daily_report(db, device_id, d)
+        report = get_daily_report(db, device_id, d, persist=persist)
         points.append({
             "date": report["date"],
             "total_s": report["total_s"],

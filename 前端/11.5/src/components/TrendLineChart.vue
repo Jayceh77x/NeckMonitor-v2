@@ -6,7 +6,8 @@ import { formatDuration } from '../utils/format'
 const props = defineProps({
   series: { type: Array, required: true },
   points: { type: Array, required: true },
-  baseline: { type: Object, required: true }
+  baseline: { type: Object, required: true },
+  anomalyDates: { type: Array, default: () => [] }
 })
 
 const selectedDate = ref('')
@@ -106,7 +107,8 @@ function renderChart() {
           const risk = ['良好', '关注', '预警', '高风险'][seriesByDate.get(date)?.risk_level]
           const delta = mean > 0 ? (duration - mean) / mean * 100 : null
           return [date, `低头 ${duration} 秒`, risk && `姿态风险 · ${risk}`,
-            delta !== null && `较基线 ${delta > 0 ? '+' : ''}${delta.toFixed(1)}%`].filter(Boolean).join('\n')
+            delta !== null && `较基线 ${delta > 0 ? '+' : ''}${delta.toFixed(1)}%`,
+            props.anomalyDates.includes(date) && '有异常复核'].filter(Boolean).join('\n')
         }
       },
       grid: { left: 2, right: 12, top: 20, bottom: 2, containLabel: true },
@@ -141,6 +143,16 @@ function renderChart() {
           showSymbol: true,
           lineStyle: { width: 2.5, color: C.line },
           itemStyle: { color: C.line, borderColor: C.point, borderWidth: 1.5 },
+          markPoint: {
+            symbol: 'diamond',
+            symbolSize: 13,
+            symbolOffset: [0, -12],
+            label: { show: false },
+            itemStyle: { color: '#a8422d' },
+            data: dates.value.flatMap((date, index) =>
+              props.anomalyDates.includes(date) && Number.isFinite(seconds[index])
+                ? [{ coord: [date, seconds[index]] }] : [])
+          },
           markLine: {
             silent: true,
             symbol: 'none',
@@ -182,7 +194,7 @@ function handleResize() {
 }
 
 watch(
-  () => [props.series, props.points, props.baseline, activeDate.value],
+  () => [props.series, props.points, props.baseline, props.anomalyDates, activeDate.value],
   () => scheduleRender()
 )
 
@@ -210,6 +222,7 @@ defineExpose({ resize: handleResize })
     </div>
     <div class="day-reading" aria-live="polite">
       <span class="sr-only">{{ activeDate }}</span>
+      <p v-if="anomalyDates.includes(activeDate)">有异常复核，可在下方查看依据。</p>
       <p v-if="!activePoint">该日数据缺失</p>
       <template v-else>
         <p v-if="activePoint.total_s === 0">该日无有效监测</p>

@@ -1,6 +1,6 @@
 # NeckMonitor 云端部署（ECS · Ubuntu 22.04 · 无 Docker）
 
-目标机：`115.175.44.10`（内网 `192.168.0.85`），华东-上海一，2C4G/40G。
+目标机由部署环境指定。先为当前会话设置 `NECKMON_ECS_SSH_TARGET`（格式为 `user@host`）。
 后端以 systemd 服务 `neckmon-api` 运行，监听 `0.0.0.0:8080`，数据落本机 MySQL `neckmon` 库 + Redis（后续切 RDS/DCS 只需改 `.env`）。
 
 ## 文件清单
@@ -23,7 +23,7 @@
 
 ```bash
 # 方式一：scp 整个仓库（推荐，私有仓库免 token）
-scp -r NeckMonitor-v2 root@115.175.44.10:/root/
+scp -r NeckMonitor-v2 "$NECKMON_ECS_SSH_TARGET":/root/
 # 方式二：ECS 上 git clone（私有仓库需 PAT，略）
 ```
 
@@ -32,7 +32,7 @@ DB 专用账号密码要求：**仅字母数字、≥12 位**（避免 SQL/URL �
 ### 2. 跑 bootstrap.sh
 
 ```bash
-ssh root@115.175.44.10
+ssh "$NECKMON_ECS_SSH_TARGET"
 cd /root/NeckMonitor-v2
 # Windows 传上来的脚本可能带 CRLF 行尾，必须先转 LF，否则 bash 会报 `$'\r': command not found`
 sed -i 's/\r$//' 云端/deploy/bootstrap.sh
@@ -60,7 +60,7 @@ redis-cli ping
 # 期望：PONG
 ```
 
-公网验收：浏览器打开 `http://115.175.44.10:8080/docs`，能看到 Swagger 页面。
+公网验收：浏览器打开 `http://ECS_HOST:8080/docs`，能看到 Swagger 页面。
 
 ## 建议增强的部署与初赛验收
 
@@ -94,7 +94,7 @@ redis-cli ping
 当前 ECS 为 HTTP 公网接口，答辩页在公开 HTTP 返回 404。使用已授权的 SSH 身份创建本机隧道，保持终端运行，并打开 [隧道入口](http://127.0.0.1:8802/review/session)。登录用部署时注入的私人凭据。
 
 ```powershell
-ssh -N -L 127.0.0.1:8802:127.0.0.1:8080 root@115.175.44.10
+ssh -N -L 127.0.0.1:8802:127.0.0.1:8080 "$NECKMON_ECS_SSH_TARGET"
 ```
 
 由有权限的 A 在个人 SSH 终端只读取 `/opt/neckmon/.env` 中 `SESSION_REVIEW_PASSWORD` 这一项，私下提供给获准访问的人。录屏中保留结果页面，避开登录输入。公开明文 HTTP 在 Basic 解析之前返回 404，不发认证挑战。环回同时要求连接方和请求主机为回环；HTTPS 依据服务收到的 ASGI scheme。现网核对了 Uvicorn 未配置额外的代理信任范围。若以后加入 HTTPS 代理，复核可信代理只能覆盖实际代理地址，客户端不能自行提供有效转发头。

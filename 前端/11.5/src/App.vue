@@ -1,6 +1,6 @@
 <script setup>
 import { ref, defineAsyncComponent } from 'vue'
-import { DEFAULT_MOCK } from './api'
+import { DEFAULT_MOCK, DEPLOYED_DASHBOARD, LOCAL_AI, LOCAL_AI_SOURCE_LABEL, REPORT_DATE } from './api'
 import PersonalView from './components/PersonalView.vue'
 
 /**
@@ -35,7 +35,7 @@ function switchTab(key) {
 
 <template>
   <div class="app" :class="{ 'personal-shell': activeTab === 'personal' }">
-    <header class="topbar">
+    <header class="topbar" :class="{ 'production-topbar': DEPLOYED_DASHBOARD }">
       <div class="brand">
         <!-- 品牌标记：一条竖线 + 一道前倾的短划，抽象「挂脖终端测到的低头角」 -->
         <svg class="brand-mark" viewBox="0 0 18 18" aria-hidden="true" focusable="false">
@@ -102,8 +102,12 @@ function switchTab(key) {
         </button>
       </nav>
 
-      <select v-model="source" class="source-select" aria-label="数据来源">
-        <option value="cloud">真实云端</option>
+      <form v-if="DEPLOYED_DASHBOARD" class="report-date" method="get">
+        <input type="date" name="date" :value="REPORT_DATE" aria-label="选择日报日期">
+        <button type="submit">查看日报</button>
+      </form>
+      <select v-else v-model="source" class="source-select" aria-label="数据来源">
+        <option value="cloud">{{ LOCAL_AI ? LOCAL_AI_SOURCE_LABEL : '真实云端' }}</option>
         <option value="sample">样例数据</option>
       </select>
     </header>
@@ -196,14 +200,21 @@ function switchTab(key) {
 </style>
 
 <style scoped>
-.source-select {
+.source-select, .report-date input, .report-date button {
   flex: none;
   padding: 6px 8px;
-  border: 1px solid currentColor;
+  border: 1px solid var(--line);
   border-radius: 6px;
-  background: transparent;
-  color: inherit;
+  background: var(--bg);
+  color: var(--text);
   font: inherit;
   font-size: 13px;
+}
+.report-date { display: flex; gap: 4px; min-width: 0; }
+.report-date input { min-width: 0; flex: 1; }
+.report-date button { cursor: pointer; white-space: nowrap; }
+@media (max-width: 430px) {
+  .production-topbar { flex-wrap: wrap; height: auto; min-height: var(--topbar-h); padding-block: 6px; gap: 6px; }
+  .report-date { flex: 1 0 100%; }
 }
 </style>

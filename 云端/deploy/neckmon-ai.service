@@ -1,0 +1,25 @@
+[Unit]
+Description=NeckMonitor protected AI dashboard
+After=network.target mysql.service neckmon-api.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=neckmon-ai
+WorkingDirectory=/opt/neckmon-ai/current
+EnvironmentFile=/etc/neckmon-ai/service.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=LOCAL_AI_DEEPSEEK_MODEL=deepseek-flash
+LoadCredential=mysql.json:/etc/neckmon-ai/mysql.json
+LoadCredential=review:/etc/neckmon-ai/review
+ExecStart=/opt/neckmon/venv/bin/uvicorn private_dashboard:app --host 127.0.0.1 --port 8081 --no-proxy-headers --no-access-log
+Restart=on-failure
+RestartSec=4
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

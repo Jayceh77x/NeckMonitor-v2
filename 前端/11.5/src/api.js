@@ -1,13 +1,20 @@
 /** Explicit demo mode; API transport alone never proves hardware provenance. */
 const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '')
-export const DEFAULT_MOCK = import.meta.env.VITE_DEMO_MODE === 'true'
+export const DEPLOYED_DASHBOARD = API_BASE === '/review/dashboard'
+export const DEFAULT_MOCK = !DEPLOYED_DASHBOARD && import.meta.env.VITE_DEMO_MODE === 'true'
 const MOCK_BASE = '/mock'
 const TIMEOUT_MS = 8000
 
 export const DEVICE_ID = (import.meta.env.VITE_DEVICE_ID || '').trim()
 
-export const REPORT_DATE = import.meta.env.VITE_REPORT_DATE || ''
-export const CLOUD_READ_ONLY = API_BASE === '/cloud'
+const requestedDate = DEPLOYED_DASHBOARD ? new URLSearchParams(globalThis.location?.search).get('date') : null
+export const REPORT_DATE = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate ?? '') ? requestedDate : import.meta.env.VITE_REPORT_DATE || ''
+export const CLOUD_READ_ONLY = API_BASE === '/cloud' || DEPLOYED_DASHBOARD
+export const LEGACY_CLOUD_ANALYSIS = API_BASE === '/cloud' && import.meta.env.DEV
+  && import.meta.env.VITE_LEGACY_CLOUD_AI === '1'
+export const LOCAL_AI = DEPLOYED_DASHBOARD || (API_BASE === '/local-data' && import.meta.env.VITE_LOCAL_AI === '1')
+export const LOCAL_AI_SOURCE_LABEL = DEPLOYED_DASHBOARD ? 'ECS · 真机上报'
+  : import.meta.env.VITE_LOCAL_AI_SOURCE === 'sqlite' ? '本机 SQLite 导入数据' : '本机合成联调数据'
 
 /**
  * 业务错误码 → 人话（契约 v1.4 §3 的码表，逐条对应，新增码须先登记到契约）
@@ -42,14 +49,14 @@ function unwrap(json) {
   return json.data
 }
 
-async function request(path, { method = 'GET', body } = {}) {
+async function request(path, { method = 'GET', body, headers, timeout = TIMEOUT_MS } = {}) {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
+  const timer = setTimeout(() => controller.abort(), timeout)
 
   try {
     const resp = await fetch(path, {
       method,
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      headers: body ? { 'Content-Type': 'application/json', ...headers } : headers,
       body: body ? JSON.stringify(body) : undefined,
       signal: controller.signal
     })
@@ -70,13 +77,14 @@ async function request(path, { method = 'GET', body } = {}) {
       if (payload && typeof payload === 'object' && payload.code !== undefined) {
         throw new Error(codeMessage(payload.code, payload.msg))
       }
+      if (typeof payload?.detail === 'string') throw new Error(payload.detail)
       throw new Error(`请求失败 HTTP ${resp.status}`)
     }
 
     return unwrap(await resp.json())
   } catch (e) {
     if (e.name === 'AbortError') {
-      throw new Error(`请求超时（${TIMEOUT_MS / 1000}s）`)
+      throw new Error(`请求超时（${timeout / 1000}s）`)
     }
     throw e
   } finally {
@@ -97,6 +105,32 @@ function url(path) {
  *    risk_level 是后端字段，日报和趋势接口都会直接给，前端算一遍等于造第二套口径。
  */
 export const BAD_RATIO_THRESHOLDS = [0.15, 0.3, 0.5]
+
+export function createLocalAiApi(deviceId = DEVICE_ID) {
+  const root = `${API_BASE}/api/local/ai/${encodeURIComponent(deviceId)}`
+  return {
+    reports: () => request(`${root}/reports`),
+    baseline: date => request(`${root}/baseline${date ? '?' + new URLSearchParams({ intervention_date: date }) : ''}`),
+    analyze: body => request(`${root}/analyze`, {
+      method: 'POST', body, timeout: 20000, headers: { 'X-Local-AI': '1' }
+    })
+  }
+}
+
+export async function analyzeCloudDaily(total, down) {
+  const response = await fetch('/manual-analysis', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ total, down }),
+    signal: AbortSignal.timeout(20000)
+  })
+  if (!response.headers.get('content-type')?.startsWith('text/plain')) {
+    throw new Error('分析暂不可用，请稍后重试。')
+  }
+  const message = await response.text()
+  if (!response.ok) throw new Error(message)
+  return message
+}
 
 function summarizePeriod({ days, points }) {
   if (!Array.isArray(points) || !points.length || points.length !== days) return null
