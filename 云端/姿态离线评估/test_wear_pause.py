@@ -1,6 +1,6 @@
 import unittest
 
-from wear_pause import pause_replay
+from wear_pause import motion_review_intervals, pause_replay
 
 
 def frame(roll, acceleration):
@@ -38,3 +38,14 @@ class WearPauseTests(unittest.TestCase):
         result, pauses = pause_replay(frames, clocks, [[2, 41]])
         self.assertEqual(pauses[0]["reason"], "angle_or_sample_gap")
         self.assertEqual(result[-1]["state"], "unknown")
+
+    def test_motion_marks_require_sustained_rotation_and_close_causally(self):
+        still = dict(frame(90, (0, 16000, 0)), gx_dps=0, gy_dps=0, gz_dps=0)
+        bent = dict(still, roll_rel_deg=45)
+        moving = dict(bent, gy_dps=60)
+        quiet = [still] * 50 + [bent] * 250
+        clocks = [i * 50_000 for i in range(len(quiet))]
+        self.assertEqual(motion_review_intervals(quiet, clocks), [])
+        frames = quiet[:130] + [moving] * 3 + quiet[133:140] + [moving] * 12 + quiet[152:]
+        self.assertEqual(motion_review_intervals(frames, clocks), [(clocks[143], clocks[157])])
+        self.assertEqual(motion_review_intervals(frames[:148], clocks[:148]), [(clocks[143], clocks[147])])

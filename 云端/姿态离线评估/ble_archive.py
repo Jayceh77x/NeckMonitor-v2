@@ -7,7 +7,7 @@ import re
 import struct
 import zipfile
 import zlib
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from statistics import median
 
 from acceptance import intervals, overlap
@@ -29,11 +29,14 @@ def verify_frames(binary, rows):
             raise ValueError(f"Binary and CSV differ on CSV row {index}")
 
 
-def analyze_archive(path, anchor, *, include_csv=False):
+def analyze_archive(path, anchor, *, include_csv=False, member_root=None):
     with zipfile.ZipFile(path) as archive:
         selected = {}
         for member in archive.infolist():
-            name = Path(member.filename).name
+            member_path = PurePosixPath(member.filename)
+            if member_root is not None and member_path.parent.as_posix() != member_root:
+                continue
+            name = member_path.name
             if member.is_dir() or name not in REQUIRED:
                 continue
             if name in selected or not 0 < member.file_size <= 2_000_000:

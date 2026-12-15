@@ -5,10 +5,10 @@ import test from 'node:test'
 import { ref, computed } from 'vue'
 
 const apiSource = readFileSync(new URL('../src/api.js', import.meta.url), 'utf8')
-function apiContext(env, fetch) {
-  const context = vm.createContext({ env, fetch, AbortController, URLSearchParams, setTimeout, clearTimeout })
+function apiContext(env, fetch, search = '') {
+  const context = vm.createContext({ env, fetch, location: { search }, AbortController, URLSearchParams, setTimeout, clearTimeout })
   vm.runInContext(apiSource.replaceAll('import.meta.env', 'env').replaceAll('export ', '') +
-    '\nglobalThis.result = { createApi, api: createApi(DEFAULT_MOCK), isMock: DEFAULT_MOCK, DEVICE_ID, settleAll }', context)
+    '\nglobalThis.result = { createApi, createLocalAiApi, api: createApi(DEFAULT_MOCK), isMock: DEFAULT_MOCK, DEVICE_ID, settleAll }', context)
   return context.result
 }
 
@@ -23,6 +23,26 @@ test('explicit demo; missing API never silently reads samples', async () => {
   await demo.api.getDaily()
   assert.equal(demo.isMock, true)
   assert.deepEqual(calls, ['/mock/report-daily.json'])
+})
+
+test('production uses the protected same-origin API and ignores sample defaults', async () => {
+  const calls = []
+  const client = apiContext({
+    VITE_API_BASE: '/review/dashboard', VITE_DEVICE_ID: 'neck-001', VITE_DEMO_MODE: 'true'
+  }, async (url, options) => {
+    calls.push([url, options.method, options.headers?.['X-Local-AI']])
+    return { ok: true, json: async () => ({ code: 0, data: {} }) }
+  }, '?date=2026-12-14')
+  assert.equal(client.isMock, false)
+  const ai = client.createLocalAiApi()
+  await client.api.getDaily()
+  await ai.reports()
+  await ai.analyze({ kind: 'session', start_ts: 1000, end_ts: 2000 })
+  assert.deepEqual(calls, [
+    ['/review/dashboard/api/v1/report/daily?device_id=neck-001&date=2026-12-14', 'GET', undefined],
+    ['/review/dashboard/api/local/ai/neck-001/reports', 'GET', undefined],
+    ['/review/dashboard/api/local/ai/neck-001/analyze', 'POST', '1']
+  ])
 })
 
 test('unconfigured personal requests settle as visible errors', async () => {
@@ -85,7 +105,7 @@ function personal() {
   let tick, unmount, cleared = false
   const client = apiContext({}, async () => {})
   const resolve = value => fail ? Promise.reject(new Error('disconnected')) : Promise.resolve(value)
-  const context = vm.createContext({ ref, computed, Date, defineProps: () => ({ isMock: false }), CLOUD_READ_ONLY: false, DEVICE_ID: 'smoke-iotda',
+  const context = vm.createContext({ ref, computed, Date, defineProps: () => ({ isMock: false }), CLOUD_READ_ONLY: false, LOCAL_AI: false, DEVICE_ID: 'smoke-iotda',
     settleAll: client.settleAll,
     createApi: () => ({ getDaily: () => resolve({ total_s: total, risk_level: 0 }), getTrend: () => resolve({}),
       getAdvice: () => resolve({}), getDeviceStatus: () => resolve(status) }),

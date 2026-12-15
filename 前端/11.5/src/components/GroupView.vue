@@ -1,6 +1,6 @@
 <script setup>
 import { ref, onMounted, computed } from 'vue'
-import { createApi, BAD_RATIO_THRESHOLDS } from '../api'
+import { createApi, BAD_RATIO_THRESHOLDS, LOCAL_AI, LOCAL_AI_SOURCE_LABEL } from '../api'
 import { formatDuration, formatDateCN } from '../utils/format'
 
 /**
@@ -88,7 +88,7 @@ function pitchText(v) {
     </div>
 
     <p v-if="isMock" class="mock-note">样例数据 · 来自本地文件</p>
-    <p v-else class="view-sub">真实云端 · 库内日报</p>
+    <p v-else class="view-sub">{{ LOCAL_AI ? LOCAL_AI_SOURCE_LABEL : '真实云端 · 库内日报' }}</p>
 
     <div v-if="error" class="state-box">
       <p class="state-text">{{ error }}</p>

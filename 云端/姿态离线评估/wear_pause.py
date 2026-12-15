@@ -70,6 +70,40 @@ def pause_replay(frames, clocks, anchors, *, experimental_delay_frames=0):
     return output, pauses
 
 
+
+def motion_review_intervals(frames, clocks):
+    """Mark strong rotation for review while retaining all posture timing."""
+    axes = ("gx_dps", "gy_dps", "gz_dps")
+    sustained_start = quiet_start = active = None
+    marks = []
+    for index, (frame, clock) in enumerate(zip(frames, clocks, strict=True)):
+        speed = [frame[axis] for axis in axes]
+        valid = all(map(isfinite, speed))
+        gap = index and clock - clocks[index - 1] > MAX_GAP_US
+        if gap or not valid:
+            if active is not None:
+                marks.append((active, clocks[index - 1]))
+            sustained_start = quiet_start = active = None
+            continue
+        moving = sum(value * value for value in speed) >= 45 ** 2
+        if moving:
+            quiet_start = None
+            if sustained_start is None:
+                sustained_start = clock
+            if active is None and clock - sustained_start >= 150_000:
+                active = clock
+        else:
+            sustained_start = None
+            if quiet_start is None:
+                quiet_start = clock
+            if active is not None and clock - quiet_start >= 250_000:
+                marks.append((active, clock))
+                active = None
+    if active is not None:
+        marks.append((active, clocks[-1]))
+    return marks
+
+
 def compare(frames, clocks, anchors, prompts):
     original = timing(frames, clocks, anchors[0])["points"]
     candidate, pauses = pause_replay(frames, clocks, anchors)
